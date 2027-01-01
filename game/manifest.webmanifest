@@ -1,0 +1,19 @@
+{
+  "name": "1000km",
+  "short_name": "1000km",
+  "id": "./",
+  "scope": "./",
+  "start_url": "./",
+  "display": "standalone",
+  "theme_color": "#132942",
+  "background_color": "#fff3d8",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "games": {
+    "de": "Wähle deine Route und spiele die richtigen Karten für 1000 km. Tritt gegen den Computer an oder fahre zu viert im Einzel oder im Team.",
+    "en": "Choose your route and play your cards to reach 1,000 km. Challenge the computer or race with up to four drivers, individually or in teams."
+  }
+}
