@@ -21,8 +21,18 @@
         </label>
       </header>
 
-      <section aria-labelledby="setup-heading">
-        <h2 id="setup-heading" data-text="setup">Connect two browsers</h2>
+      <section id="qr-setup" aria-labelledby="qr-heading" hidden>
+        <h2 id="qr-heading" data-text="qrSetup">Connect an iPhone</h2>
+        <p data-text="qrInstructions">Scan the QR code with the iPhone camera and open the link. The test starts automatically.</p>
+        <img id="qr-code" width="320" height="320" alt="Invitation QR code" data-alt="qrAlt" hidden>
+        <div class="actions">
+          <button type="button" id="qr-create" data-text="qrCreate">Show QR code</button>
+          <button type="button" id="qr-reset" data-text="reset" hidden>Reset</button>
+        </div>
+      </section>
+
+      <details id="manual" open>
+        <summary data-text="setup">Copy links manually</summary>
         <p data-text="instructions">Share an invitation with the guest. The guest sends a reply link back. Paste the reply into the original host tab.</p>
         <div class="actions">
           <label for="mode" data-text="network">Network</label>
@@ -44,7 +54,7 @@
           <button type="button" id="copy" disabled data-text="copy">Copy link</button>
           <span id="copy-feedback" aria-live="polite"></span>
         </div>
-      </section>
+      </details>
 
       <section aria-labelledby="test-heading">
         <h2 id="test-heading" data-text="test">Test data transfer</h2>
@@ -55,9 +65,11 @@
           <dt data-text="lastMessage">Last received message</dt>
           <dd id="received" data-testid="received">—</dd>
         </dl>
-        <label for="message" data-text="message">Test message</label>
-        <input id="message" maxlength="200" value="Ping">
-        <button type="button" id="send" disabled data-text="send">Send test message</button>
+        <div id="manual-message">
+          <label for="message" data-text="message">Test message</label>
+          <input id="message" maxlength="200" value="Ping">
+          <button type="button" id="send" disabled data-text="send">Send test message</button>
+        </div>
       </section>
       <footer><a href="https://games.gehri.xyz/" data-text="allGames">All games</a></footer>
     </main>

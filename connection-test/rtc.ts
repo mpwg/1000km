@@ -1,20 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-export type Mode = "lan" | "internet";
+import { parseSignal, type Mode, type Signal } from "./signal.ts";
+
 type CandidateStats = RTCStats & { candidateType?: RTCIceCandidateType };
-
-export type Signal = {
-  version: 1;
-  mode: Mode;
-  id: string;
-  type: "offer" | "answer";
-  sdp: string;
-};
-
-export function newId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
 
 export function signalLink(url: URL, signal: Signal): string {
   const link = new URL(url);
@@ -35,23 +23,7 @@ export function readSignal(value: string): Signal | null {
     if (!raw) {
       return null;
     }
-    const signal: Partial<Signal> | null = JSON.parse(raw);
-    if (
-      !signal || signal.version !== 1 ||
-      (signal.mode !== "lan" && signal.mode !== "internet") ||
-      (signal.type !== "offer" && signal.type !== "answer") ||
-      typeof signal.id !== "string" || !/^[a-f0-9]{32}$/.test(signal.id) ||
-      typeof signal.sdp !== "string" || !signal.sdp.startsWith("v=0")
-    ) {
-      return null;
-    }
-    return {
-      version: 1,
-      mode: signal.mode,
-      id: signal.id,
-      type: signal.type,
-      sdp: signal.sdp,
-    };
+    return parseSignal(JSON.parse(raw));
   } catch {
     return null;
   }

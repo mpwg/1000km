@@ -37,12 +37,31 @@ h2 {
   font-size: 1.15rem;
 }
 
-section {
+section, details {
   margin-block-end: 1rem;
   padding: 1rem;
   border: 1px solid #becbd4;
   border-radius: 0.65rem;
   background: #fff;
+}
+
+summary {
+  min-height: 44px;
+  line-height: 44px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+#qr-code {
+  display: block;
+  width: min(100%, 20rem);
+  height: auto;
+  margin-inline: auto;
+  image-rendering: pixelated;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 label {
