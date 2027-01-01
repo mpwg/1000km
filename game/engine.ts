@@ -1,7 +1,50 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-export type Card = "eco" | "boost" | "spare" | "empty" | "station";
-export type Route = "fast" | "safe" | "drain" | "yield" | "swap" | "install" | "charge";
+export const cards = [
+  "km25",
+  "km50",
+  "km75",
+  "km100",
+  "km200",
+  "flat",
+  "motor",
+  "empty",
+  "stop",
+  "limit",
+  "go",
+  "repair",
+  "unlimit",
+  "tire",
+  "spare",
+  "priority",
+  "garage",
+  "service",
+  "station",
+] as const;
+export const routes = [
+  "drive",
+  "attack",
+  "aid",
+  "trump",
+  "discard",
+  "blitz",
+  "yield",
+  "extend",
+  "finish",
+] as const;
+export const statuses = [
+  "start",
+  "ready",
+  "repaired",
+  "stop",
+  "flat",
+  "motor",
+  "empty",
+  "limit",
+] as const;
+export type Card = (typeof cards)[number];
+export type Route = (typeof routes)[number];
+export type Status = (typeof statuses)[number];
 export type Choice = {
   route: Route;
   slot: number | null;
@@ -14,11 +57,24 @@ export type Move = {
   route: Route;
   target: number | null;
   delta: number;
-  gate: number | null;
 };
+export const bonuses = [
+  "victory",
+  "trumps",
+  "set",
+  "blitz",
+  "careful",
+  "shutout",
+  "extension",
+] as const;
+export type Bonus = Record<(typeof bonuses)[number], number>;
 export type Car = {
   km: number;
-  battery: "ready" | "station" | "empty" | "detour";
+  status: Status;
+  trumps: Card[];
+  blitz: Card[];
+  distances: Card[];
+  bonus: Bonus;
   score: number;
   rank: number;
 };
@@ -28,14 +84,20 @@ export type Board = {
   reaction: number | null;
   sides: Car[];
   events: Move[];
-  gates: (number | null)[];
+  goal: number;
+  remaining: number;
+  discard: Card | null;
+  extending: boolean;
+  extendedBy: number | null;
+  winner: number | null;
 };
-export type Hand = { hand: Card[]; options: Choice[] };
+export type Hand = { hand: Card[]; options: Choice[]; preferred: number | null };
 export type Replay = {
   seed: number;
   count: number;
   start: number;
   teams: boolean;
+  extension?: boolean;
   moves: [number, number][];
 };
 export type Frame = { board: Board; seats: Hand[]; bot: number | null };

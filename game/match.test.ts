@@ -2,7 +2,7 @@
 
 import { expect, test } from "bun:test";
 import { engine } from "./engine";
-import { begin, restore, advance, snapshot, type Match } from "./match";
+import { begin, restore, advance, snapshot, isSnapshot, type Match } from "./match";
 
 const run = await engine(
   await Bun.file("target/wasm32-unknown-unknown/release/rally.wasm").arrayBuffer(),
@@ -18,16 +18,48 @@ test("all mixed lineups share one board but each packet includes only the addres
       const bots = Array.from({ length: n }, (_, i) => i > 0 && !!(mask & (1 << (i - 1))));
       for (const teams of n === 4 ? [false, true] : [false]) {
         const match = begin(run, bots, teams);
+        expect(match.save.schema).toBe(2);
+        expect(match.save.record.extension).toBe(false);
         expect(match.frame.board.sides.length).toBe(teams ? 2 : n);
         for (let i = 0; i < n; i++) {
           const packet = snapshot(match, i);
+          expect(isSnapshot(packet, { seat: i, bots, teams, extension: false })).toBe(true);
           expect(packet.hand).toEqual(match.frame.seats[i].hand);
           expect(packet.board).toEqual(match.frame.board);
-          expect(Object.keys(packet).sort()).toEqual(["board", "hand", "id", "options", "votes"]);
+          expect(Object.keys(packet).sort()).toEqual([
+            "board",
+            "hand",
+            "id",
+            "options",
+            "preferred",
+            "votes",
+          ]);
+          expect(packet.preferred).toBe(i === match.frame.board.actor ? match.frame.bot : null);
           expect(JSON.stringify(packet)).not.toMatch(/"(seats|seed|deck|moves|bot)":/);
         }
       }
     }
+  }
+});
+
+test("guests keep all kilometres from the last card, even beyond the finish line", () => {
+  for (const teams of [false, true]) {
+    const bots = [false, false, false, false];
+    const { save } = begin(run, bots, teams);
+    let overrun = false;
+    for (let seed = 1; seed <= 30 && !overrun; seed++) {
+      let m = restore(run, { ...save, record: { ...save.record, seed } })!;
+      while (m.frame.board.actor !== null) {
+        m = advance(run, m, m.frame.board.actor, action(m, m.frame.bot!))!;
+      }
+      const { winner, sides, goal } = m.frame.board;
+      if (winner !== null && sides[winner].km > goal) {
+        overrun = true;
+        const view = snapshot(m, 1);
+        expect(isSnapshot(view, { seat: 1, bots, teams, extension: false })).toBe(true);
+      }
+    }
+    expect(overrun).toBe(true);
   }
 });
 
@@ -50,14 +82,23 @@ test("a pending team reaction survives restoration and the same reply cannot bec
       ...m.save,
       record: { ...m.save.record, seed },
     })!;
-    const second = advance(run, start, 0, action(start))!;
-    const drain = second.frame.seats[1].options.findIndex((o) => o.route === "drain");
-    if (drain !== -1) reaction = advance(run, second, 1, action(second, drain))!;
+    const opening = start.frame.seats[0];
+    const go = opening.options.findIndex(
+      (o) => o.route === "aid" && opening.hand[o.slot!] === "go",
+    );
+    if (go === -1) continue;
+    const second = advance(run, start, 0, action(start, go))!;
+    const attack = second.frame.seats[1].options.findIndex((o) => o.route === "attack");
+    if (attack !== -1) reaction = advance(run, second, 1, action(second, attack))!;
   }
+  expect(reaction).toBeDefined();
   expect(reaction!.frame.board.actor).toBe(2);
   const loaded = restore(run, JSON.parse(JSON.stringify(reaction!.save)))!;
   expect(snapshot(loaded, 2)).toEqual(snapshot(reaction!, 2));
-  const reply = action(loaded, 0);
+  const reply = action(
+    loaded,
+    loaded.frame.seats[2].options.findIndex((o) => o.route === "yield"),
+  );
   const after = advance(run, loaded, 2, reply)!;
   expect(after.frame.board.actor).toBe(2);
   expect(after.frame.board.reaction).toBeNull();
@@ -82,17 +123,64 @@ test("every human votes once for a fresh rally with the same lineup and a rotati
   expect(second.frame.board.sides.map((s) => s.km)).toEqual([0, 0]);
 });
 
+test("the optional extension and pending choice survive saving and a rematch", () => {
+  const { save } = begin(run, [false, true], false, 0, true);
+  expect(save.record.extension).toBe(true);
+  let pending: Match | undefined;
+  for (let seed = 1; seed <= 20 && !pending; seed++) {
+    let m = restore(run, { ...save, record: { ...save.record, seed } })!;
+    for (let i = 0; i < 221 && m.frame.board.actor !== null; i++) {
+      if (m.frame.board.extending) {
+        pending = m;
+        break;
+      }
+      m = advance(run, m, m.frame.board.actor, action(m, m.frame.bot!))!;
+    }
+  }
+  expect(pending).toBeDefined();
+  const loaded = restore(run, JSON.parse(JSON.stringify(pending!.save)))!;
+  const seat = loaded.frame.board.actor!;
+  const options = loaded.frame.seats[seat].options;
+  const finish = advance(
+    run,
+    loaded,
+    seat,
+    action(
+      loaded,
+      options.findIndex((o) => o.route === "finish"),
+    ),
+  )!;
+  expect(finish.frame.board.actor).toBeNull();
+  const extended = advance(
+    run,
+    loaded,
+    seat,
+    action(
+      loaded,
+      options.findIndex((o) => o.route === "extend"),
+    ),
+  )!;
+  expect(extended.frame.board.goal).toBe(1000);
+  expect(extended.frame.board.extendedBy).toBe(seat);
+  const next = advance(run, finish, 0, action(finish, "rematch"))!;
+  expect(next.save.record.extension).toBe(true);
+  expect(next.frame.board.goal).toBe(700);
+  expect(next.frame.board.extendedBy).toBeNull();
+});
+
 test("unknown schemas and damaged records never become a valid active rally", () => {
   const { save } = begin(run, [false, true], false);
   for (const payload of [
     null,
     {},
     [],
-    { ...save, schema: 2 },
+    { ...save, schema: 1 },
+    { ...save, schema: 3 },
     { ...save, bots: [true, true] },
     { ...save, votes: [0] },
     { ...save, record: { ...save.record, moves: [[1, 0]] } },
     { ...save, record: { ...save.record, count: 3 } },
+    { ...save, record: { ...save.record, extension: "on" } },
   ]) {
     expect(restore(run, payload)).toBeNull();
   }

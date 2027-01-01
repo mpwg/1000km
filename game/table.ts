@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { isId, type Mode } from "../connection-test/signal.ts";
+import type { Mode } from "../connection-test/signal.ts";
 import type { Engine } from "./engine.ts";
-import { advance, begin, restore, snapshot, type Match, type Snapshot } from "./match.ts";
+import {
+  advance,
+  begin,
+  restore,
+  snapshot,
+  isSnapshot,
+  type Match,
+  type Snapshot,
+} from "./match.ts";
 import { hasInvite, invite, join, type Link } from "./peer.ts";
 import { readSave, writeSave } from "./storage.ts";
 
@@ -10,6 +18,7 @@ type Failure = "expired" | "closed" | "failed";
 export interface Table {
   bots: boolean[];
   teams: boolean;
+  extension: boolean;
   present: boolean[];
   seat: number;
   game: Snapshot | null;
@@ -24,16 +33,20 @@ export function missing(t: Table) {
 }
 
 // A guest only renders the view assigned to its already authenticated channel.
-function isTable(value: unknown): value is Table {
+export function isTable(value: unknown): value is Table {
   const t = value as Table;
   if (
     !t ||
     !Array.isArray(t.bots) ||
     t.bots.length < 2 ||
     t.bots.length > 4 ||
+    t.bots[0] !== false ||
     typeof t.teams !== "boolean" ||
+    typeof t.extension !== "boolean" ||
+    (t.teams && (t.bots.length !== 4 || t.extension)) ||
     !t.bots.every((b) => typeof b === "boolean") ||
     !Array.isArray(t.present) ||
+    !t.present[0] ||
     !t.present.every((b) => typeof b === "boolean") ||
     t.bots.length !== t.present.length ||
     !Number.isInteger(t.seat) ||
@@ -42,50 +55,21 @@ function isTable(value: unknown): value is Table {
     !t.present[t.seat]
   )
     return false;
-  const g = t.game;
-  if (g === null) return true;
-  const cards = ["empty", "eco", "boost", "station", "spare"];
-  const routes = ["fast", "safe", "drain", "yield", "swap", "install", "charge"];
-  const ints = (...values: unknown[]) => values.every(Number.isSafeInteger);
-  return (
-    !!g &&
-    isId(g.id) &&
-    Array.isArray(g.hand) &&
-    g.hand.length === 5 &&
-    g.hand.every((card) => cards.includes(card)) &&
-    Array.isArray(g.votes) &&
-    Array.isArray(g.options) &&
-    g.options.every(
-      (o) => o && routes.includes(o.route) && ints(o.slot ?? 0, o.delta, o.target ?? 0),
-    ) &&
-    !!g.board &&
-    ints(g.board.actor ?? 0, g.board.reaction ?? 0, g.board.revision) &&
-    Array.isArray(g.board.gates) &&
-    g.board.gates.length === 3 &&
-    Array.isArray(g.board.sides) &&
-    g.board.sides.length === (t.teams ? 2 : t.bots.length) &&
-    g.board.sides.every(
-      (s) =>
-        s &&
-        ints(s.km, s.score, s.rank) &&
-        ["ready", "empty", "station", "detour"].includes(s.battery),
-    ) &&
-    Array.isArray(g.board.events) &&
-    g.board.events.every(
-      (e) =>
-        e &&
-        ints(e.actor, e.target ?? 0, e.delta, e.gate ?? 0) &&
-        routes.includes(e.route) &&
-        (!e.card || cards.includes(e.card)),
-    )
-  );
+  return t.game === null || isSnapshot(t.game, t);
 }
 
 export class RallyRoom {
-  table: Table = { seat: 0, bots: [false, true], teams: false, present: [true, true], game: null };
+  table: Table = {
+    seat: 0,
+    bots: [false, true],
+    teams: false,
+    extension: false,
+    present: [true, true],
+    game: null,
+  };
   invite?: Invitation;
   mode: Mode = "internet";
-  message?: "connecting" | Failure | "damaged";
+  message?: "connecting" | Failure | "damaged" | "legacy";
   warning?: "conflict" | "saveError";
   pending = false;
   private saved: unknown = null;
@@ -136,10 +120,13 @@ export class RallyRoom {
         this.saved = await readSave();
         if (this.saved !== null) {
           const match = restore(this.run, this.saved);
-          if (!match) this.message = "damaged";
+          if (!match)
+            this.message =
+              (this.saved as { schema?: unknown })?.schema === 1 ? "legacy" : "damaged";
           else {
             this.table.bots = match.save.bots;
             this.table.teams = match.save.record.teams;
+            this.table.extension = match.save.record.extension ?? false;
             this.table.present = match.save.bots.map((bot, i) => !i || bot);
             this.match = match;
           }
@@ -194,12 +181,13 @@ export class RallyRoom {
     this.changed();
   }
 
-  configure(count: number, teams: boolean) {
+  configure(count: number, teams: boolean, extension = this.table.extension) {
     if (this.guest || this.match || this.invite || count < 2 || count > 4) return;
     for (const seat of this.peers.keys()) if (seat >= count) return;
     this.table.bots = Array.from({ length: count }, (_, i) => this.table.bots[i] ?? true);
     this.table.present = this.table.bots.map((bot, i) => i === 0 || bot || !!this.table.present[i]);
     this.table.teams = count === 4 && teams;
+    this.table.extension = !this.table.teams && extension;
     this.refresh();
   }
 
@@ -302,7 +290,7 @@ export class RallyRoom {
       this.warning === "conflict"
     )
       return;
-    await this.commit(begin(this.run, this.table.bots, this.table.teams));
+    await this.commit(begin(this.run, this.table.bots, this.table.teams, 0, this.table.extension));
     this.refresh();
   }
   play(choice: number | "rematch") {
