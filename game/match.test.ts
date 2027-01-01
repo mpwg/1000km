@@ -12,6 +12,23 @@ function action(m: Match, choice: number | "rematch" = 0) {
   return { id: m.save.id, revision: m.frame.board.revision, choice };
 }
 
+test("guests reject forged choices and unrecognized fields before rendering", () => {
+  const bots = [false, false];
+  const setup = { bots, teams: false, extension: false, seat: 1 };
+  const view = snapshot(begin(run, bots, false, 1), 1);
+  const attack = { route: "attack", slot: 0, delta: 0, target: null };
+  for (const packet of [
+    { ...view, options: [attack], preferred: 0 },
+    { ...view, seed: 1 },
+    { ...view, hand: [{ go: null }] },
+    { ...view, board: { ...view.board, actor: undefined } },
+    { ...view, board: { ...view.board, winner: 1 } },
+    { ...view, board: { ...view.board, events: [{ ...attack, actor: 0, card: "flat" }] } },
+  ]) {
+    expect(isSnapshot(run, packet, setup)).toBe(false);
+  }
+});
+
 test("all mixed lineups share one board but each packet includes only the addressed hand", () => {
   for (const n of [2, 3, 4]) {
     for (let mask = 0; mask < 2 ** (n - 1); mask++) {
@@ -23,7 +40,7 @@ test("all mixed lineups share one board but each packet includes only the addres
         expect(match.frame.board.sides.length).toBe(teams ? 2 : n);
         for (let i = 0; i < n; i++) {
           const packet = snapshot(match, i);
-          expect(isSnapshot(packet, { seat: i, bots, teams, extension: false })).toBe(true);
+          expect(isSnapshot(run, packet, { seat: i, bots, teams, extension: false })).toBe(true);
           expect(packet.hand).toEqual(match.frame.seats[i].hand);
           expect(packet.board).toEqual(match.frame.board);
           expect(Object.keys(packet).sort()).toEqual([
@@ -56,7 +73,7 @@ test("guests keep all kilometres from the last card, even beyond the finish line
       if (winner !== null && sides[winner].km > goal) {
         overrun = true;
         const view = snapshot(m, 1);
-        expect(isSnapshot(view, { seat: 1, bots, teams, extension: false })).toBe(true);
+        expect(isSnapshot(run, view, { seat: 1, bots, teams, extension: false })).toBe(true);
       }
     }
     expect(overrun).toBe(true);

@@ -4,6 +4,8 @@ mod cards;
 #[cfg(any(test, target_arch = "wasm32"))]
 mod matches;
 mod scoring;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod snapshots;
 #[cfg(test)]
 mod tests;
 #[cfg(any(test, target_arch = "wasm32"))]
@@ -14,8 +16,9 @@ use serde::{Deserialize, Serialize};
 
 type Seat = usize;
 type Side = usize;
+const HAND_SIZE: usize = 6;
 
-#[derive(Clone, Copy, Debug, PartialEq, Default, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Default, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Status {
     #[default]
@@ -29,7 +32,7 @@ enum Status {
     Limit,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Route {
     Drive,
@@ -43,7 +46,7 @@ enum Route {
     Finish,
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 struct Choice {
     route: Route,
     slot: Option<usize>,
@@ -62,7 +65,7 @@ impl Choice {
     }
 }
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Deserialize, Serialize)]
 struct Event {
     actor: Seat,
     card: Option<Card>,
@@ -71,7 +74,7 @@ struct Event {
     delta: u16,
 }
 
-#[derive(Clone, Copy, Default, Serialize)]
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
 struct Bonus {
     victory: u16,
     trumps: u16,
@@ -82,7 +85,7 @@ struct Bonus {
     extension: u16,
 }
 
-#[derive(Clone, Default, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 struct Car {
     km: u16,
     status: Status,
@@ -94,7 +97,7 @@ struct Car {
     rank: usize,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Board {
     actor: Option<Seat>,
@@ -110,7 +113,7 @@ struct Board {
     winner: Option<Side>,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 struct Private {
     hand: Vec<Card>,
     options: Vec<Choice>,
@@ -191,7 +194,7 @@ impl Rally {
             deck: Deck::new(seed),
             events: vec![],
         };
-        for _ in 0..6 {
+        for _ in 0..HAND_SIZE {
             for i in 0..count {
                 r.draw((start + i) % count);
             }

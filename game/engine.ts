@@ -123,6 +123,13 @@ export type Rules = {
   >;
 };
 type Identity = { id: string; seed: number };
+type ViewRequest = {
+  game: unknown;
+  seat: number;
+  bots: boolean[];
+  teams: boolean;
+  extension: boolean;
+};
 type Request =
   | {
       type: "begin";
@@ -137,6 +144,7 @@ type Request =
 export type Engine = {
   (record: Replay): Frame | null;
   match(request: Request): Match | null;
+  accepts(request: ViewRequest): boolean;
   rules: Rules;
 };
 
@@ -145,6 +153,7 @@ interface Exports extends WebAssembly.Exports {
   rally_input(size: number): number;
   rally_evaluate(): number;
   rally_match(): number;
+  rally_snapshot(): number;
   rally_rules(): number;
   rally_output(): number;
 }
@@ -158,7 +167,7 @@ export async function engine(wasm: ArrayBuffer): Promise<Engine> {
     const output = new Uint8Array(api.memory.buffer, api.rally_output(), length);
     return JSON.parse(decoder.decode(output));
   }
-  function invoke<T>(value: Replay | Request, evaluate: () => number): T | null {
+  function invoke<T>(value: Replay | Request | ViewRequest, evaluate: () => number): T | null {
     const input = encoder.encode(JSON.stringify(value));
     if (input.length > 65_536) return null;
     const start = api.rally_input(input.length);
@@ -168,6 +177,7 @@ export async function engine(wasm: ArrayBuffer): Promise<Engine> {
   }
   return Object.assign((record: Replay) => invoke<Frame>(record, api.rally_evaluate), {
     match: (request: Request) => invoke<Match>(request, api.rally_match),
+    accepts: (request: ViewRequest) => invoke<boolean>(request, api.rally_snapshot) === true,
     rules: read<Rules>(api.rally_rules()),
   });
 }

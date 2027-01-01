@@ -1,19 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { isId, newId } from "../connection-test/signal.ts";
-import {
-  bonuses,
-  cards,
-  routes,
-  statuses,
-  type Board,
-  type Card,
-  type Car,
-  type Engine,
-  type Frame,
-  type Hand,
-  type Replay,
-} from "./engine.ts";
+import { newId } from "../connection-test/signal.ts";
+import { type Board, type Engine, type Frame, type Hand, type Replay } from "./engine.ts";
 
 export type Save = {
   schema: 2;
@@ -60,97 +48,20 @@ export function snapshot({ save, frame }: Match, seat: number): Snapshot {
   };
 }
 
-function natural(value: number) {
-  return Number.isSafeInteger(value) && value >= 0;
-}
-
-function index(value: number | null, length: number) {
-  return value === null || (natural(value) && value < length);
-}
-
-function cardList(value: Card[]) {
-  return Array.isArray(value) && value.every((card) => cards.includes(card));
-}
-
-function validCar(car: Car, sides: number, goal: number) {
-  return (
-    !!car &&
-    natural(car.km) &&
-    // A final 200 km card can start 25 km before the line.
-    car.km <= goal + 175 &&
-    natural(car.score) &&
-    natural(car.rank) &&
-    car.rank >= 1 &&
-    car.rank <= sides &&
-    statuses.includes(car.status) &&
-    cardList(car.distances) &&
-    car.distances.every((card) => card.startsWith("km")) &&
-    cardList(car.trumps) &&
-    car.trumps.every((card) => ["priority", "garage", "service", "station"].includes(card)) &&
-    cardList(car.blitz) &&
-    car.blitz.every((card) => car.trumps.includes(card)) &&
-    !!car.bonus &&
-    bonuses.every((key) => natural(car.bonus[key]))
-  );
-}
-
-// Check the public board and only this guest's hand. Guests cannot replay or
-// infer another player's private hand in order to validate a host's move.
 export function isSnapshot(
-  value: unknown,
+  run: Engine,
+  game: unknown,
   {
     seat,
     bots,
     teams,
     extension,
   }: { seat: number; bots: boolean[]; teams: boolean; extension: boolean },
-): value is Snapshot {
-  const game = value as Snapshot;
-  const board = game?.board;
-  const sides = teams ? 2 : bots.length;
-  return (
-    !!board &&
-    isId(game.id) &&
-    natural(board.revision) &&
-    natural(board.remaining) &&
-    board.remaining <= 110 &&
-    index(board.actor, bots.length) &&
-    index(board.reaction, bots.length) &&
-    index(board.winner, sides) &&
-    index(board.extendedBy, sides) &&
-    typeof board.extending === "boolean" &&
-    (extension || (!board.extending && board.extendedBy === null)) &&
-    board.goal === (teams || board.extendedBy !== null ? 1000 : 700) &&
-    (board.discard === null || cards.includes(board.discard)) &&
-    Array.isArray(board.sides) &&
-    board.sides.length === sides &&
-    board.sides.every((car) => validCar(car, sides, board.goal)) &&
-    Array.isArray(board.events) &&
-    board.events.every(
-      (move) =>
-        move &&
-        natural(move.actor) &&
-        move.actor < bots.length &&
-        routes.includes(move.route) &&
-        natural(move.delta) &&
-        index(move.target, sides) &&
-        (move.card === null || cards.includes(move.card)),
-    ) &&
-    Array.isArray(game.votes) &&
-    game.votes.every((i) => natural(i) && bots[i] === false) &&
-    cardList(game.hand) &&
-    game.hand.length <= 7 &&
-    Array.isArray(game.options) &&
-    index(game.preferred, game.options.length) &&
-    (game.preferred !== null) === (board.actor === seat) &&
-    (board.actor === seat || !game.options.length) &&
-    game.options.every(
-      (o) =>
-        o &&
-        routes.includes(o.route) &&
-        natural(o.delta) &&
-        index(o.slot, game.hand.length) &&
-        index(o.target, sides),
-    )
-  );
+): game is Snapshot {
+  try {
+    return run.accepts({ seat, bots, teams, extension, game });
+  } catch {
+    // Invalid or excessively nested packets must not escape to the renderer.
+    return false;
+  }
 }

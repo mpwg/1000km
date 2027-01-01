@@ -108,7 +108,7 @@ async function loadRoom(page: Page) {
     const run = await engine(await (await fetch("./rally.wasm")).arrayBuffer());
     const room = new RallyRoom(run, () => {});
     await room.load();
-    return { room, isTable, run };
+    return { room, isTable: (value: unknown) => isTable(run, value), run };
   });
 }
 

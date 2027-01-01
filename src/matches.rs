@@ -66,6 +66,13 @@ enum Vote {
     Rematch,
 }
 
+pub(super) fn valid_id(id: &str) -> bool {
+    id.len() == 32
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+}
+
 impl Save {
     fn begin(
         identity: Identity,
@@ -92,11 +99,7 @@ impl Save {
 
     fn restore(&self) -> Option<Rally> {
         if self.schema != 2
-            || self.id.len() != 32
-            || !self
-                .id
-                .bytes()
-                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+            || !valid_id(&self.id)
             || self.bots.first() != Some(&false)
             || self.bots.len() != self.record.count
             || self.votes.len() >= self.humans()

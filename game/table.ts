@@ -33,7 +33,7 @@ export function missing(t: Table) {
 }
 
 // A guest only renders the view assigned to its already authenticated channel.
-export function isTable(value: unknown): value is Table {
+export function isTable(run: Engine, value: unknown): value is Table {
   const t = value as Table;
   if (
     !t ||
@@ -55,7 +55,7 @@ export function isTable(value: unknown): value is Table {
     !t.present[t.seat]
   )
     return false;
-  return t.game === null || isSnapshot(t.game, t);
+  return t.game === null || isSnapshot(run, t.game, t);
 }
 
 export class RallyRoom {
@@ -96,7 +96,7 @@ export class RallyRoom {
       const host = join(url, {
         open: () => {},
         message: (value) => {
-          if (this.host !== host || !isTable(value)) return;
+          if (this.host !== host || !isTable(this.run, value)) return;
           this.message = undefined;
           this.pending = false;
           this.table = value;
