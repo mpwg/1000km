@@ -3,7 +3,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
-  testDir: "./connection-test",
+  testDir: ".",
+  testMatch: ["connection-test/**/*.spec.ts", "game/**/*.spec.ts"],
+  workers: 3,
   timeout: 45_000,
   use: {
     baseURL: "http://127.0.0.1:4173",

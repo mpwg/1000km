@@ -1,22 +1,28 @@
 {
   "name": "1000km",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "packageManager": "bun@1.5.0",
   "license": "AGPL-3.0-or-later",
   "scripts": {
-    "build": "bun build ./connection-test/index.html --outdir ./dist/connection-test --public-path ./ --minify",
+    "build": "bun run build:core && bun game/build.ts && bun run build:test",
+    "build:core": "cargo build --locked --target wasm32-unknown-unknown --release",
+    "build:test": "bun build ./connection-test/index.html --outdir ./dist/connection-test --public-path ./ --minify",
     "preview": "bun ./connection-test/preview.ts",
     "build:worker": "bun build ./connection-test-worker/worker.ts --target=browser --external cloudflare:workers --outdir ./dist/worker --minify",
-    "test": "bun run build && bun run build:worker && playwright test",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json"
+    "test": "cargo test --locked && bun run build && bun run build:worker && bun test scripts/*.test.ts game/*.test.ts && playwright test",
+    "lint": "bun scripts/check-spdx.ts && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tsconfig.sw.json"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261229.1",
+    "@fontsource-variable/outfit": "6.0.1",
+    "@fontsource/racing-sans-one": "6.0.0",
     "@playwright/test": "1.66.1",
     "@types/bun": "1.5.0",
     "miniflare": "5.20261217.1",
+    "prettier": "3.10.3",
     "qr": "0.7.3",
     "typescript": "7.1.2"
   }

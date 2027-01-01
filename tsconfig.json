@@ -10,5 +10,6 @@
     "types": ["bun"],
     "skipLibCheck": true
   },
-  "include": ["connection-test/**/*.ts", "playwright.config.ts"]
+  "include": ["connection-test/**/*.ts", "game/**/*.ts", "scripts/**/*.ts", "playwright.config.ts"],
+  "exclude": ["game/sw.ts"]
 }
