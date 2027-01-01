@@ -487,6 +487,81 @@ fn only_next_partner_responds_even_if_other_partner_has_the_trump() {
 }
 
 #[test]
+fn a_second_team_attack_reaches_the_partner_after_a_blitz_used_the_last_cards() {
+    use Card::*;
+    let mut r = rally(4, true);
+    r.deck.pile.clear();
+    for car in &mut r.sides {
+        car.status = Status::Ready;
+    }
+    r.hands = vec![
+        vec![Empty, Flat],
+        vec![Station, Km25],
+        vec![Km25, Km25],
+        vec![Km25, Service],
+    ];
+    play(&mut r, 0, Route::Attack, Some(Empty), Some(1));
+    play(&mut r, 1, Route::Blitz, Some(Station), None);
+    for actor in 1..=3 {
+        play(&mut r, actor, Route::Drive, Some(Km25), None);
+    }
+    play(&mut r, 0, Route::Attack, Some(Flat), Some(1));
+    assert_eq!(r.phase.actor(), Some(3));
+    play(&mut r, 3, Route::Blitz, Some(Service), None);
+    assert_eq!(r.phase.actor(), Some(2));
+    assert_eq!(r.frame().board.sides[1].score, 650);
+}
+
+#[test]
+fn team_response_skips_an_empty_hand_once_the_stock_is_exhausted() {
+    for (attacker, first, partner) in [(0, 1, 3), (3, 0, 2)] {
+        for spare_card in [Card::Station, Card::Go] {
+            let mut r = Rally::new(4, true, 9, attacker, false).unwrap();
+            let target = first % 2;
+            r.deck.pile.clear();
+            r.sides[target].status = Status::Ready;
+            r.hands[attacker] = vec![Card::Empty];
+            r.hands[first].clear();
+            r.hands[partner] = vec![spare_card, Card::Km25];
+            play(
+                &mut r,
+                attacker,
+                Route::Attack,
+                Some(Card::Empty),
+                Some(target),
+            );
+            assert_eq!(r.phase.actor(), Some(partner));
+            assert!(!r.apply(first, 0));
+            if spare_card == Card::Station {
+                play(&mut r, partner, Route::Blitz, Some(Card::Station), None);
+                assert_eq!(r.phase.actor(), Some(partner));
+                assert_eq!(r.sides[target].status, Status::Ready);
+            } else {
+                play(&mut r, partner, Route::Yield, None, None);
+                assert_eq!(r.sides[target].status, Status::Empty);
+            }
+        }
+    }
+}
+
+#[test]
+fn even_a_side_out_of_cards_must_confirm_an_attack() {
+    for (count, teams) in [(2, false), (4, true)] {
+        let mut r = rally(count, teams);
+        r.deck.pile.clear();
+        r.sides[1].status = Status::Ready;
+        r.hands.iter_mut().for_each(Vec::clear);
+        r.hands[0].push(Card::Stop);
+        play(&mut r, 0, Route::Attack, Some(Card::Stop), Some(1));
+        assert_eq!(r.phase.actor(), Some(1));
+        assert_eq!(r.options(1).len(), 1);
+        play(&mut r, 1, Route::Yield, None, None);
+        assert_eq!(r.sides[1].status, Status::Stop);
+        assert!(r.phase.actor().is_none());
+    }
+}
+
+#[test]
 fn a_blitz_at_stock_exhaustion_draws_only_available_cards() {
     for available in 0..=1 {
         let mut r = rally(3, false);

@@ -277,6 +277,23 @@ impl Rally {
         self.phase = Phase::Finished(None);
     }
 
+    fn responder(&self, attacker: Seat, target: Side) -> Seat {
+        let sides = self.sides.len();
+        let offset = (sides + target - attacker % sides) % sides;
+        let first = (attacker + offset) % self.hands.len();
+        let partner = (first + sides) % self.hands.len();
+        // After the last draw, skip empty hands as on a normal turn. A side
+        // with no cards still confirms the attack through its first seat.
+        if self.deck.pile.is_empty()
+            && self.hands[first].is_empty()
+            && !self.hands[partner].is_empty()
+        {
+            partner
+        } else {
+            first
+        }
+    }
+
     fn apply(&mut self, actor: Seat, index: usize) -> bool {
         let Some(&choice) = self.options(actor).get(index) else {
             return false;
@@ -311,10 +328,9 @@ impl Rally {
         match choice.route {
             Route::Attack => {
                 let target = choice.target.unwrap();
-                let offset = (self.sides.len() + target - side) % self.sides.len();
                 self.phase = Phase::React {
                     attacker: actor,
-                    responder: (actor + offset) % self.hands.len(),
+                    responder: self.responder(actor, target),
                     hazard: card.unwrap(),
                 };
                 return true;
