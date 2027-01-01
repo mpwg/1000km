@@ -2,11 +2,49 @@
 
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { handleSignaling } from "./preview-signaling.ts";
-import { signalRoute } from "./signal.ts";
+import { handleSignaling, type Invitation, type InvitationSlot } from "./preview-signaling.ts";
+import { localPreviewPath, signalRoute } from "./signal.ts";
 
 const directory = resolve("dist/connection-test");
 const assets = new Map<string, Response>();
+const invitations = new Map<string, Invitation>();
+
+function getLocalSlot(id: string): InvitationSlot {
+  function getInvitation() {
+    const invitation = invitations.get(id);
+    return invitation && invitation.expiresAt > Date.now() ? invitation : null;
+  }
+  return {
+    getInvitation,
+    createInvitation(invitation) {
+      const now = Date.now();
+      for (const [key, existing] of invitations) {
+        if (existing.expiresAt <= now) {
+          invitations.delete(key);
+        }
+      }
+      if (invitations.has(id)) {
+        return 409;
+      }
+      if (invitations.size >= 32) {
+        return 429;
+      }
+      invitations.set(id, invitation);
+      return 201;
+    },
+    saveAnswer(answer) {
+      const invitation = getInvitation();
+      if (!invitation) {
+        return 404;
+      }
+      if (invitation.answer && invitation.answer.sdp !== answer.sdp) {
+        return 409;
+      }
+      invitation.answer = answer;
+      return 204;
+    },
+  };
+}
 
 if (existsSync(directory)) {
   for (const name of new Bun.Glob("*").scanSync({ cwd: directory, onlyFiles: true })) {
@@ -23,7 +61,7 @@ const server = Bun.serve({
     const url = new URL(request.url);
     const { pathname } = url;
     if (pathname.startsWith(signalRoute)) {
-      return handleSignaling(request, url);
+      return handleSignaling(request, new URL(localPreviewPath, url), getLocalSlot);
     }
     if (pathname === "/health") {
       return new Response("OK");

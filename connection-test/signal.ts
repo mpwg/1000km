@@ -10,7 +10,10 @@ export type Signal = {
   sdp: string;
 };
 
-export const signalRoute = "/connection-test/_signal/";
+export const signalSegment = "_signal/";
+export const localPreviewPath = "/connection-test/";
+export const hostedPreviewPath = "/1000km/connection-test/";
+export const signalRoute = localPreviewPath + signalSegment;
 export const invitationLifetime = 5 * 60_000;
 
 export function isId(value: unknown): value is string {

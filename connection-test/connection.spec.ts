@@ -1,44 +1,59 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { chromium, expect, test, webkit } from "@playwright/test";
+import { chromium, expect, test, webkit, type Locator } from "@playwright/test";
 import decodeQR from "qr/decode.js";
 
-test("opening the scanned QR URL connects the guest without a second action", async ({ page: host, browserName }) => {
-  const guestBrowser = await (browserName === "chromium" ? webkit : chromium).launch();
-  const guest = await guestBrowser.newPage({ locale: "en-US" });
-  try {
-    await host.goto("/connection-test/");
-    const show = host.getByRole("button", { name: "Show QR code" });
-    await expect(show).toBeVisible();
-    await show.click();
-    const qr = host.getByRole("img", { name: "Invitation QR code" });
-    await expect(qr).toBeVisible();
-    const pixels = await qr.evaluate(async (image: HTMLImageElement) => {
-      await image.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = image.naturalWidth;
-      canvas.height = image.naturalHeight;
-      const context = canvas.getContext("2d")!;
-      context.drawImage(image, 0, 0);
-      return {
-        width: canvas.width,
-        height: canvas.height,
-        data: Array.from(context.getImageData(0, 0, canvas.width, canvas.height).data),
-      };
-    });
-    const link = decodeQR({ ...pixels, data: Uint8Array.from(pixels.data) });
-    expect(new URL(link).hash).toMatch(/^#join=[a-f0-9]{32}$/);
-    await guest.goto(link);
+async function decodeInvitation(qr: Locator): Promise<string> {
+  await expect(qr).toBeVisible({ timeout: 15_000 });
+  const pixels = await qr.evaluate(async (image: HTMLImageElement) => {
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    return {
+      width: canvas.width,
+      height: canvas.height,
+      data: Array.from(context.getImageData(0, 0, canvas.width, canvas.height).data),
+    };
+  });
+  return decodeQR({ ...pixels, data: Uint8Array.from(pixels.data) });
+}
 
-    await expect(guest.getByRole("status")).toHaveText("Direct connection open", { timeout: 15_000 });
-    await expect(host.getByRole("status")).toHaveText("Direct connection open", { timeout: 15_000 });
-    await expect(host.getByTestId("received")).toHaveText("Ping");
-    await expect(guest.getByTestId("received")).toHaveText("Pong");
-    await expect(guest.getByRole("button", { name: "Use link" })).toBeHidden();
-  } finally {
-    await guestBrowser.close();
-  }
-});
+for (const mode of ["lan", "internet"] as const) {
+  test(`opening the scanned QR URL connects automatically in ${mode} mode`, async ({ page: host, browserName }) => {
+    const guestBrowser = await (browserName === "chromium" ? webkit : chromium).launch();
+    const guest = await guestBrowser.newPage({ locale: "en-US" });
+    try {
+      await host.goto("/connection-test/");
+      const show = host.getByRole("button", { name: "Show QR code" });
+      await expect(show).toBeVisible();
+      if (mode === "internet") {
+        await host.getByLabel("QR connection network").selectOption("internet", { timeout: 5000 });
+      }
+      const offerRequest = host.waitForRequest((request) =>
+        request.method() === "POST" && request.url().endsWith("/_signal/")
+      );
+      await show.click();
+      expect((await offerRequest).postDataJSON().mode).toBe(mode);
+      const link = await decodeInvitation(host.getByRole("img", { name: "Invitation QR code" }));
+      expect(new URL(link).hash).toMatch(/^#join=[a-f0-9]{32}$/);
+      const answerRequest = guest.waitForRequest((request) =>
+        request.method() === "PUT" && request.url().includes("/_signal/")
+      );
+      await guest.goto(link);
+      expect((await answerRequest).postDataJSON().mode).toBe(mode);
+      await expect(guest.getByRole("status")).toHaveText("Direct connection open", { timeout: 15_000 });
+      await expect(host.getByRole("status")).toHaveText("Direct connection open", { timeout: 15_000 });
+      await expect(host.getByTestId("received")).toHaveText("Ping");
+      await expect(guest.getByTestId("received")).toHaveText("Pong");
+      await expect(guest.getByRole("button", { name: "Use link" })).toBeHidden();
+    } finally {
+      await guestBrowser.close();
+    }
+  });
+}
 
 test("opening an expired QR URL explains why it cannot connect", async ({ page }) => {
   await page.goto("/connection-test/#join=0123456789abcdef0123456789abcdef");

@@ -26,6 +26,11 @@
         <p data-text="qrInstructions">Scan the QR code with the iPhone camera and open the link. The test starts automatically.</p>
         <img id="qr-code" width="320" height="320" alt="Invitation QR code" data-alt="qrAlt" hidden>
         <div class="actions">
+          <label for="qr-mode" data-text="qrNetwork">QR connection network</label>
+          <select id="qr-mode">
+            <option value="lan" data-text="lan">Same LAN</option>
+            <option value="internet" data-text="internet">Different internet connections</option>
+          </select>
           <button type="button" id="qr-create" data-text="qrCreate">Show QR code</button>
           <button type="button" id="qr-reset" data-text="reset" hidden>Reset</button>
         </div>

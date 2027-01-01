@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { createPeer, gather, readSignal, selectedPath, signalLink } from "./rtc.ts";
-import { isId, newId, parseSignal, signalRoute, type Mode, type Signal } from "./signal.ts";
+import { hostedPreviewPath, isId, newId, parseSignal, signalSegment, type Mode, type Signal } from "./signal.ts";
 import { messages, type Language, type Text } from "./text.ts";
 
 type Session = {
@@ -23,6 +23,7 @@ const accept = document.querySelector<HTMLButtonElement>("#accept")!;
 const reset = document.querySelector<HTMLButtonElement>("#reset")!;
 const qrSetup = document.querySelector<HTMLElement>("#qr-setup")!;
 const qrImage = document.querySelector<HTMLImageElement>("#qr-code")!;
+const qrModeMenu = document.querySelector<HTMLSelectElement>("#qr-mode")!;
 const qrCreate = document.querySelector<HTMLButtonElement>("#qr-create")!;
 const qrReset = document.querySelector<HTMLButtonElement>("#qr-reset")!;
 const manual = document.querySelector<HTMLDetailsElement>("#manual")!;
@@ -38,6 +39,8 @@ const path = document.querySelector<HTMLElement>("#path")!;
 const received = document.querySelector<HTMLElement>("#received")!;
 
 const supported = typeof RTCPeerConnection === "function";
+const signalRoute = new URL(signalSegment, location.href).pathname;
+qrModeMenu.value = location.pathname === hostedPreviewPath ? "internet" : "lan";
 const probePing = "1000km:qr:ping";
 const probePong = "1000km:qr:pong";
 let session: Session | undefined;
@@ -55,6 +58,7 @@ function render() {
   accept.disabled = !supported || busy || statusText === "connected";
   reset.disabled = busy;
   qrCreate.disabled = invite.disabled;
+  qrModeMenu.disabled = modeMenu.disabled;
   qrReset.disabled = busy;
   qrReset.hidden = !qrImage.hasAttribute("src");
   modeMenu.disabled = Boolean(session) || busy;
@@ -254,7 +258,8 @@ async function pollQrAnswer(active: Session, hostKey: string) {
 
 qrCreate.addEventListener("click", () => {
   void prepareLink(async () => {
-    const active = startSession("lan", newId(), "host", true);
+    const mode: Mode = qrModeMenu.value === "internet" ? "internet" : "lan";
+    const active = startSession(mode, newId(), "host", true);
     observeChannel(active, active.peer.createDataChannel("1000km-test"));
     setStatus("gathering");
     const sdp = await gather(active.peer, await active.peer.createOffer(), active.mode);
@@ -287,7 +292,7 @@ async function openQrInvite(id: string) {
   setStatus("connecting");
   const result = await fetch(`${signalRoute}${id}`).catch(() => null);
   const offer = result?.ok ? parseSignal(await result.json().catch(() => null)) : null;
-  if (!offer || offer.id !== id || offer.mode !== "lan" || offer.type !== "offer") {
+  if (!offer || offer.id !== id || offer.type !== "offer") {
     setStatus("qrUnavailable");
     return;
   }

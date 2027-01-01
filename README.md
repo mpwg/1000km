@@ -17,7 +17,15 @@ bun run preview
 
 Bind the preview to the computer's LAN address by setting `CONNECTION_TEST_HOST` and open that address on the Mac. Select **Show QR code**. On the iPhone, scan the image and open the link while both devices are on the same WLAN. The page connects automatically and sends **Ping** to the host. **Pong** on the iPhone confirms that the return trip worked.
 
-The preview stores each offer and answer in memory for up to five minutes. It uses the exchange to establish a direct data channel. Test messages travel through that channel. The QR flow is available only in the local preview. The static build offers manual connection.
+The local preview stores each offer and answer in memory for up to five minutes. It uses the exchange to establish a direct data channel. Test messages travel through that channel. A static deployment without a signaling service offers manual connection.
+
+### QR connection over different internet connections
+
+The test deployment lives at [games.gehri.xyz/1000km/connection-test/](https://games.gehri.xyz/1000km/connection-test/). Open it on the Mac and select **Different internet connections**, then **Show QR code**. On the iPhone, switch off Wi‑Fi and any active VPN, scan the QR code, and open the link. **Pong** confirms the automatic round trip.
+
+The Worker serves the test page and exchanges the WebRTC offer and answer. Each invitation has a separate Durable Object and expires after five minutes. The Worker does not carry the test messages. Internet mode uses STUN for direct candidate discovery. Some network pairs cannot establish a direct path.
+
+Build the hosted test with `bun run build` and `bun run build:worker`. The dedicated Worker uses the `ASSETS` static-asset binding and the SQLite-backed `INVITATIONS` Durable Object namespace. Its route covers only `games.gehri.xyz/1000km/connection-test/*`.
 
 ### Manual connection
 

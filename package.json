@@ -8,12 +8,15 @@
   "scripts": {
     "build": "bun build ./connection-test/index.html --outdir ./dist/connection-test --public-path ./ --minify",
     "preview": "bun ./connection-test/preview.ts",
-    "test": "bun run build && playwright test",
-    "typecheck": "tsc --noEmit"
+    "build:worker": "bun build ./connection-test-worker/worker.ts --target=browser --external cloudflare:workers --outdir ./dist/worker --minify",
+    "test": "bun run build && bun run build:worker && playwright test",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "5.20261229.1",
     "@playwright/test": "1.66.1",
     "@types/bun": "1.5.0",
+    "miniflare": "5.20261217.1",
     "qr": "0.7.3",
     "typescript": "7.1.2"
   }
