@@ -101,12 +101,35 @@ export type Replay = {
   moves: [number, number][];
 };
 export type Frame = { board: Board; seats: Hand[]; bot: number | null };
-export type Engine = (record: Replay) => Frame | null;
+export type Rules = {
+  cards: {
+    card: Card;
+    family: "road" | "obstacle" | "remedy" | "safety";
+    copies: number;
+    protects: Card | null;
+  }[];
+  points: Record<
+    | "perKm"
+    | "victory"
+    | "perTrump"
+    | "set"
+    | "perBlitz"
+    | "winCareful"
+    | "perShutout"
+    | "extension",
+    number
+  >;
+};
+export type Engine = {
+  (record: Replay): Frame | null;
+  rules: Rules;
+};
 
 interface Exports extends WebAssembly.Exports {
   memory: WebAssembly.Memory;
   rally_input(size: number): number;
   rally_evaluate(): number;
+  rally_rules(): number;
   rally_output(): number;
 }
 
@@ -115,14 +138,17 @@ export async function engine(wasm: ArrayBuffer): Promise<Engine> {
   const api = instance.exports as Exports;
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
-  return (record) => {
+  function read<T>(length: number): T {
+    const output = new Uint8Array(api.memory.buffer, api.rally_output(), length);
+    return JSON.parse(decoder.decode(output));
+  }
+  function evaluate(record: Replay): Frame | null {
     const input = encoder.encode(JSON.stringify(record));
     if (input.length > 65_536) return null;
     const start = api.rally_input(input.length);
     new Uint8Array(api.memory.buffer, start, input.length).set(input);
     const length = api.rally_evaluate();
-    if (!length) return null;
-    const output = new Uint8Array(api.memory.buffer, api.rally_output(), length);
-    return JSON.parse(decoder.decode(output));
-  };
+    return length ? read<Frame | null>(length) : null;
+  }
+  return Object.assign(evaluate, { rules: read<Rules>(api.rally_rules()) });
 }
