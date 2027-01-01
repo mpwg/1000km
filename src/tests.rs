@@ -38,47 +38,53 @@ fn illegal_lineups_are_rejected() {
 }
 
 #[test]
-fn only_next_partner_can_answer_gravel_and_reaction_does_not_skip_their_turn() {
+fn only_next_partner_can_answer_empty_and_reaction_does_not_skip_their_turn() {
     let mut r = rally(4, true);
     r.sides[1].km = 150;
-    r.hands[0][0] = Card::Gravel;
-    r.hands[1][0] = Card::Regen;
+    r.hands[0][0] = Card::Empty;
+    r.hands[1][0] = Card::Spare;
     assert!(!r.apply(2, 0));
     assert!(!r.apply(0, 999));
-    assert!(r.apply(0, 2)); // Fast, detour, then gravel against B.
+    assert!(r.apply(0, 2)); // Fast, detour, then empty against B.
     let before = r.frame();
     assert_eq!(before.board.reaction, Some(0));
     assert_eq!(before.board.actor, Some(1));
     assert!(before.seats[3].options.is_empty());
     assert!(!r.apply(3, 0));
     assert!(!r.apply(0, 2));
-    assert!(r.apply(1, 1)); // Use regenerative braking
+    assert!(r.apply(1, 1)); // Use a spare pack
     let after = r.frame();
     assert_eq!(after.board.actor, Some(1));
     assert_eq!(after.board.reaction, None);
     assert_eq!(after.board.sides[1].km, 150);
-    assert!(after.board.sides[1].safe);
+    assert_eq!(after.board.sides[1].battery, Battery::Ready);
+    r.hands[1][0] = Card::Eco;
     assert!(r.apply(1, 0));
     assert_eq!(r.frame().board.actor, Some(2));
-    assert!(!r.sides[1].safe);
-    r.hands[2][0] = Card::Gravel;
+    assert_eq!(r.sides[1].battery, Battery::Ready);
+    r.hands[2][0] = Card::Empty;
     assert!(r.apply(2, 2));
     assert_eq!(r.frame().board.actor, Some(3));
 }
 
 #[test]
-fn passing_loses_75_while_rerouting_costs_25_and_protects() {
-    for (choice, end, safe) in [(0, 125, false), (1, 175, true)] {
+fn pass_stops_car_until_help_or_a_charging_stop() {
+    for (card, km) in [(Card::Spare, 275), (Card::Eco, 200), (Card::Station, 250)] {
         let mut r = rally(3, false);
         r.sides[2].km = 200;
-        r.hands[0][0] = Card::Gravel;
-        r.hands[2][0] = Card::Eco;
+        r.hands[0][0] = Card::Empty;
+        r.hands[2] = [card; 5];
         assert!(r.apply(0, 2));
         assert_eq!(r.frame().board.actor, Some(2));
-        assert!(r.apply(2, choice));
-        assert_eq!(r.sides[2].km, end);
-        assert_eq!(r.sides[2].safe, safe);
-        assert_eq!(r.frame().board.actor, Some(1));
+        if card == Card::Eco {
+            assert_eq!(r.options(2).len(), 1);
+        }
+        assert!(r.apply(2, 0));
+        assert_eq!(r.sides[2].battery, Battery::Empty);
+        assert!(r.apply(1, 0));
+        assert!(r.apply(2, 0));
+        assert_eq!(r.sides[2].km, km);
+        assert_ne!(r.sides[2].battery, Battery::Empty);
     }
 }
 
@@ -86,7 +92,7 @@ fn passing_loses_75_while_rerouting_costs_25_and_protects() {
 fn detour_costs_25_and_denies_an_attack() {
     let mut r = rally(2, false);
     r.hands[0][0] = Card::Boost;
-    r.hands[1][0] = Card::Gravel;
+    r.hands[1][0] = Card::Empty;
     assert!(r.apply(0, 1));
     assert_eq!(r.sides[0].km, 125);
     assert!(
@@ -98,7 +104,7 @@ fn detour_costs_25_and_denies_an_attack() {
 }
 
 #[test]
-fn first_checkpoint_award_survives_backtracking_and_ties_use_distance_then_shared_rank() {
+fn first_checkpoint_award_is_unique_and_ties_use_distance_then_shared_rank() {
     let mut r = rally(4, false);
     r.sides[0].km = 200;
     r.hands[0][0] = Card::Eco;
@@ -121,18 +127,20 @@ fn first_checkpoint_award_survives_backtracking_and_ties_use_distance_then_share
 }
 
 #[test]
-fn team_shares_charge_and_a_depleted_boost_coasts() {
+fn station_counter_protects_both_teammates_until_the_finish() {
     let mut r = rally(4, true);
-    for seat in [0, 1, 2, 3, 0, 1, 2] {
-        r.hands[seat][0] = if seat == 2 && r.sides[0].km > 300 {
-            Card::Regen
-        } else {
-            Card::Boost
-        };
+    r.sides[1].km = 100;
+    r.hands[0][0] = Card::Empty;
+    r.hands[1][0] = Card::Station;
+    assert!(r.apply(0, 2));
+    assert!(r.apply(1, 1));
+    for seat in [1, 2, 3] {
+        r.hands[seat][0] = Card::Eco;
         assert!(r.apply(seat, 0));
     }
-    assert_eq!((r.sides[0].km, r.sides[0].charge), (450, 1));
-    assert_eq!((r.sides[1].km, r.sides[1].charge), (375, 0));
+    assert_eq!(r.sides[1].battery, Battery::Station);
+    r.hands[0][0] = Card::Empty;
+    assert!(r.options(0).iter().all(|o| o.target.is_none()));
 }
 
 #[test]

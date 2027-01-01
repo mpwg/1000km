@@ -51,8 +51,8 @@ test("a pending team reaction survives restoration and the same reply cannot bec
       record: { ...m.save.record, seed },
     })!;
     const second = advance(run, start, 0, action(start))!;
-    const dust = second.frame.seats[1].options.findIndex((o) => o.route === "dust");
-    if (dust !== -1) reaction = advance(run, second, 1, action(second, dust))!;
+    const drain = second.frame.seats[1].options.findIndex((o) => o.route === "drain");
+    if (drain !== -1) reaction = advance(run, second, 1, action(second, drain))!;
   }
   expect(reaction!.frame.board.actor).toBe(2);
   const loaded = restore(run, JSON.parse(JSON.stringify(reaction!.save)))!;

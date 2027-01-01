@@ -17,19 +17,29 @@ type Side = usize;
 enum Card {
     Boost,
     Eco,
-    Regen,
-    Gravel,
+    Spare,
+    Empty,
+    Station,
 }
 
 impl Card {
-    fn drive(self, battery: u8) -> (u16, u8) {
+    fn km(self) -> u16 {
         match self {
-            Self::Boost if battery > 0 => (150, battery - 1),
-            Self::Eco => (100, battery),
-            Self::Regen => (75, (battery + 1).min(3)),
-            _ => (75, battery),
+            Self::Boost => 150,
+            Self::Eco => 100,
+            Self::Station => 50,
+            Self::Empty | Self::Spare => 75,
         }
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Battery {
+    Ready,
+    Detour,
+    Empty,
+    Station,
 }
 
 struct Deck {
@@ -43,7 +53,25 @@ impl Deck {
         Self {
             seed: seed.max(1),
             pile: vec![],
-            discards: [Card::Boost, Card::Eco, Card::Regen, Card::Gravel].repeat(16),
+            discards: [
+                Card::Boost,
+                Card::Eco,
+                Card::Eco,
+                Card::Empty,
+                Card::Spare,
+                Card::Boost,
+                Card::Empty,
+                Card::Eco,
+                Card::Spare,
+                Card::Boost,
+                Card::Empty,
+                Card::Eco,
+                Card::Spare,
+                Card::Boost,
+                Card::Eco,
+                Card::Station,
+            ]
+            .repeat(4),
         }
     }
 
@@ -84,10 +112,11 @@ impl Phase {
 enum Route {
     Fast,
     Safe,
-    Dust,
+    Drain,
     Yield,
-    Divert,
-    Brake,
+    Swap,
+    Install,
+    Charge,
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -96,7 +125,6 @@ struct Choice {
     slot: Option<usize>,
     target: Option<Side>,
     delta: i16,
-    charge: u8,
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -112,8 +140,7 @@ struct Event {
 #[derive(Clone, Copy, Serialize)]
 struct Car {
     km: u16,
-    charge: u8,
-    safe: bool,
+    battery: Battery,
     score: u16,
     rank: usize,
 }
@@ -161,8 +188,7 @@ impl Rally {
             .collect();
         let car = Car {
             km: 0,
-            charge: 2,
-            safe: false,
+            battery: Battery::Ready,
             score: 0,
             rank: 1,
         };
@@ -183,53 +209,70 @@ impl Rally {
         let side = actor % self.sides.len();
         let car = self.sides[side];
         let mut choices = Vec::new();
-        if matches!(self.phase, Phase::React { .. }) {
+        let reacting = matches!(self.phase, Phase::React { .. });
+        if reacting {
             choices.push(Choice {
                 route: Route::Yield,
                 slot: None,
                 target: None,
-                delta: -75,
-                charge: car.charge,
+                delta: 0,
             });
-            for (i, card) in self.hands[actor].iter().enumerate() {
-                let (route, delta) = if *card == Card::Regen {
-                    (Route::Brake, 0)
-                } else {
-                    (Route::Divert, -25)
+        }
+        for (i, &card) in self.hands[actor].iter().enumerate() {
+            let km = card.km();
+            let fast = Choice {
+                route: Route::Fast,
+                slot: Some(i),
+                target: None,
+                delta: km.min(GOAL - car.km) as i16,
+            };
+            if reacting {
+                let route = match card {
+                    Card::Spare => Route::Swap,
+                    Card::Station => Route::Install,
+                    _ => continue,
                 };
                 choices.push(Choice {
                     route,
-                    slot: Some(i),
-                    target: None,
-                    delta,
-                    charge: car.charge,
+                    delta: 0,
+                    ..fast
                 });
+                continue;
             }
-        } else {
-            for (i, card) in self.hands[actor].iter().enumerate() {
-                let (km, charge) = card.drive(car.charge);
-                let fast = Choice {
-                    route: Route::Fast,
-                    slot: Some(i),
-                    target: None,
-                    delta: km.min(GOAL - car.km) as i16,
-                    charge,
-                };
-                choices.push(fast);
+            if car.battery == Battery::Empty {
+                choices.push(match card {
+                    Card::Spare => Choice {
+                        route: Route::Swap,
+                        ..fast
+                    },
+                    Card::Station => Choice {
+                        route: Route::Install,
+                        ..fast
+                    },
+                    _ => Choice {
+                        route: Route::Charge,
+                        delta: 0,
+                        ..fast
+                    },
+                });
+                continue;
+            }
+            choices.push(fast);
+            if car.battery != Battery::Station && card != Card::Station {
                 choices.push(Choice {
                     route: Route::Safe,
                     delta: (km - 25).min(GOAL - car.km) as i16,
                     ..fast
                 });
-                if *card == Card::Gravel && car.km + km < GOAL {
-                    for (id, other) in self.sides.iter().enumerate() {
-                        if id != side && !other.safe && other.km >= 75 {
-                            choices.push(Choice {
-                                route: Route::Dust,
-                                target: Some(id),
-                                ..fast
-                            });
-                        }
+            }
+            if card == Card::Empty && car.km + km < GOAL {
+                for (id, other) in self.sides.iter().enumerate() {
+                    if id != side && other.battery == Battery::Ready && other.km > 0 {
+                        choices.push(Choice {
+                            route: Route::Drain,
+                            target: Some(id),
+                            ..fast
+                        });
                     }
                 }
             }
@@ -250,8 +293,12 @@ impl Rally {
         });
         let car = &mut self.sides[side];
         car.km = car.km.saturating_add_signed(choice.delta);
-        car.safe = matches!(choice.route, Route::Safe | Route::Divert | Route::Brake);
-        car.charge = choice.charge;
+        car.battery = match choice.route {
+            Route::Yield => Battery::Empty,
+            Route::Safe => Battery::Detour,
+            _ if car.battery == Battery::Station || card == Some(Card::Station) => Battery::Station,
+            _ => Battery::Ready,
+        };
         let mut gate = None;
         for (owner, km) in self.gates.iter_mut().zip(GATES) {
             if owner.is_none() && car.km >= km {
@@ -343,11 +390,23 @@ fn decide(board: &Board, me: &Private, actor: Seat) -> Option<usize> {
                 return 1000;
             }
             if board.reaction.is_some() {
-                if let Some(i) = o.slot {
-                    value -= i32::from(me.hand[i].drive(car.charge).0) / 5;
-                }
+                value += match o.route {
+                    Route::Install => 100,
+                    Route::Swap => 80,
+                    _ => 0,
+                };
             } else {
-                value += i32::from(o.charge) * 22;
+                if let Some(i) = o.slot {
+                    if me.hand[i] == Card::Station
+                        && car.battery != Battery::Station
+                        && car.km < 700
+                    {
+                        value += 70;
+                    }
+                    if o.route == Route::Charge {
+                        value -= i32::from(me.hand[i].km()) / 10;
+                    }
+                }
                 if let Some(id) = o.target {
                     value += if board.sides[id].rank == 1 { 56 } else { 18 };
                 }

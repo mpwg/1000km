@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-export type Card = "eco" | "boost" | "regen" | "gravel";
-export type Route = "fast" | "safe" | "dust" | "yield" | "divert" | "brake";
+export type Card = "eco" | "boost" | "spare" | "empty" | "station";
+export type Route = "fast" | "safe" | "drain" | "yield" | "swap" | "install" | "charge";
 export type Choice = {
   route: Route;
   slot: number | null;
   target: number | null;
   delta: number;
-  charge: number;
 };
 export type Move = {
   actor: number;
@@ -19,8 +18,7 @@ export type Move = {
 };
 export type Car = {
   km: number;
-  charge: number;
-  safe: boolean;
+  battery: "ready" | "station" | "empty" | "detour";
   score: number;
   rank: number;
 };
