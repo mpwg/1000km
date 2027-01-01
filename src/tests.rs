@@ -588,3 +588,14 @@ fn bots_take_the_counter_and_avoid_sacrificing_a_sure_victory() {
     }
     assert_eq!(r.frame().board.winner, Some(1));
 }
+
+#[test]
+fn the_active_hand_recommends_an_option_index_even_if_card_slots_are_sparse() {
+    let mut r = rally(2, false);
+    r.hands[0] = vec![Card::Km100, Card::Go, Card::Km50, Card::Priority];
+    let frame = serde_json::to_value(r.frame()).unwrap();
+    assert_eq!(frame["seats"][0]["preferred"], 1);
+    assert_eq!(frame["seats"][0]["options"][1]["slot"], 3);
+    assert!(frame["seats"][1].get("preferred").unwrap().is_null());
+    assert_eq!(frame["bot"], 1);
+}

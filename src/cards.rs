@@ -32,31 +32,34 @@ pub(super) struct Deck {
     pub discard: Option<Card>,
 }
 
+pub(super) const INVENTORY: [(Card, usize); 19] = {
+    use Card::*;
+    [
+        (Km25, 12),
+        (Km50, 11),
+        (Km75, 11),
+        (Km100, 12),
+        (Km200, 4),
+        (Flat, 3),
+        (Motor, 3),
+        (Empty, 3),
+        (Stop, 5),
+        (Limit, 4),
+        (Go, 14),
+        (Repair, 6),
+        (Unlimit, 6),
+        (Tire, 6),
+        (Spare, 6),
+        (Priority, 1),
+        (Garage, 1),
+        (Service, 1),
+        (Station, 1),
+    ]
+};
+
 impl Deck {
     pub fn new(seed: u32) -> Self {
-        use Card::*;
-        let counts = [
-            (Km25, 12),
-            (Km50, 11),
-            (Km75, 11),
-            (Km100, 12),
-            (Km200, 4),
-            (Flat, 3),
-            (Motor, 3),
-            (Empty, 3),
-            (Stop, 5),
-            (Limit, 4),
-            (Go, 14),
-            (Repair, 6),
-            (Unlimit, 6),
-            (Tire, 6),
-            (Spare, 6),
-            (Priority, 1),
-            (Garage, 1),
-            (Service, 1),
-            (Station, 1),
-        ];
-        let mut pile: Vec<_> = counts
+        let mut pile: Vec<_> = INVENTORY
             .into_iter()
             .flat_map(|(card, n)| std::iter::repeat_n(card, n))
             .collect();

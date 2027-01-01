@@ -4,7 +4,7 @@ mod cards;
 mod scoring;
 #[cfg(test)]
 mod tests;
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(test, target_arch = "wasm32"))]
 mod wasm;
 
 use cards::{Card, Deck};
@@ -112,6 +112,7 @@ struct Board {
 struct Private {
     hand: Vec<Card>,
     options: Vec<Choice>,
+    preferred: Option<usize>,
 }
 
 #[derive(Serialize)]
@@ -368,18 +369,21 @@ impl Rally {
                 None
             },
         };
-        let seats: Vec<_> = self
+        let mut seats: Vec<_> = self
             .hands
             .iter()
             .enumerate()
             .map(|(i, hand)| Private {
                 hand: hand.clone(),
                 options: self.options(i),
+                preferred: None,
             })
             .collect();
-        let bot = board
-            .actor
-            .and_then(|actor| decide(&board, &seats[actor], actor));
+        let bot = board.actor.and_then(|actor| {
+            let seat = &mut seats[actor];
+            seat.preferred = decide(&board, seat, actor);
+            seat.preferred
+        });
         Frame { board, seats, bot }
     }
 }
@@ -397,7 +401,12 @@ fn decide(board: &Board, me: &Private, actor: Seat) -> Option<usize> {
                 Route::Yield | Route::Extend => 0,
                 Route::Drive if car.km + choice.delta >= board.goal => {
                     let keep_bonus = choice.delta < 200 && !car.distances.contains(&Card::Km200);
-                    1000 + choice.delta + if keep_bonus { 300 } else { 0 }
+                    1000 + choice.delta
+                        + if keep_bonus {
+                            scoring::POINTS.win_careful
+                        } else {
+                            0
+                        }
                 }
                 Route::Drive => choice.delta + 100,
                 Route::Trump if card == Some(Card::Priority) || card == car.status.trump() => 500,
@@ -420,7 +429,7 @@ fn decide(board: &Board, me: &Private, actor: Seat) -> Option<usize> {
         .map(|(i, _)| i)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 struct Record {
     count: usize,
     teams: bool,
@@ -431,20 +440,26 @@ struct Record {
     moves: Vec<(Seat, usize)>,
 }
 
-/// Rebuild from confirmed inputs. Never deserialize a caller-supplied board.
+impl Record {
+    /// Rebuild from confirmed inputs. Never deserialize a caller-supplied board.
+    fn replay_rally(&self) -> Option<Rally> {
+        let mut rally = Rally::new(
+            self.count,
+            self.teams,
+            self.seed,
+            self.start,
+            self.extension,
+        )?;
+        for &(actor, choice) in &self.moves {
+            if !rally.apply(actor, choice) {
+                return None;
+            }
+        }
+        Some(rally)
+    }
+}
+
 pub fn replay(json: &[u8]) -> Option<Frame> {
     let record: Record = serde_json::from_slice(json).ok()?;
-    let mut rally = Rally::new(
-        record.count,
-        record.teams,
-        record.seed,
-        record.start,
-        record.extension,
-    )?;
-    for (actor, choice) in record.moves {
-        if !rally.apply(actor, choice) {
-            return None;
-        }
-    }
-    Some(rally.frame())
+    Some(record.replay_rally()?.frame())
 }
