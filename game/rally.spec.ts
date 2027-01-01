@@ -353,3 +353,17 @@ test("touch play advances the car, respects reduced motion and saves a muted thr
     await phone.close();
   }
 });
+
+test("the browser's tap count cannot suppress a new turn after another driver acted", async ({
+  page,
+}) => {
+  await page.goto("/1000km/");
+  await start(page).click();
+  await page.locator("[data-card]:not(.station)").first().click();
+  await page.locator("[data-route=safe]").click();
+  await expect(page.locator("[data-actor='0'][data-revision='2']")).toBeVisible();
+  // Chromium can keep counting quick taps at the same coordinates across
+  // separate turns, even after the host has acknowledged both players.
+  await page.locator("[data-route=fast]").dispatchEvent("click", { detail: 2 });
+  await expect(page.locator("[data-revision='2']")).toHaveCount(0, { timeout: 1000 });
+});

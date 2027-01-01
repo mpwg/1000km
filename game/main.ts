@@ -218,7 +218,10 @@ document.addEventListener("click", (event) => {
   const id = btn.dataset.do!;
   const [action, index] = id.split("-");
   const i = Number(index);
-  if (event.detail > 1 && (action === "play" || action === "rematch" || action === "start")) return;
+  // Only a response followed immediately by the same seat's drive could
+  // turn a repeated tap into two legal actions. Another driver's turn ends it.
+  const { seat, game } = room.table;
+  if (action === "play" && event.detail > 1 && game?.board.events[0]?.actor === seat) return;
   cue(action);
   if (!dialog.open) opener = id;
   switch (action) {
