@@ -13,7 +13,7 @@
     { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "games": {
-    "de": "Wähle deine Route und spiele die richtigen Karten für 1000 km. Tritt gegen den Computer an oder fahre zu viert im Einzel oder im Team.",
-    "en": "Choose your route and play your cards to reach 1,000 km. Challenge the computer or race with up to four drivers, individually or in teams."
+    "de": "Fahre mit 110 Karten eine Elektro-Rallye gegen Freunde oder Bots. Im Einzel geht es über 700 km, im Team über 1000 km.",
+    "en": "Race friends or bots in an electric rally with 110 cards. Drive 700 km individually or 1,000 km in teams."
   }
 }

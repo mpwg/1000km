@@ -22,27 +22,48 @@ The phone must be able to reach the page and the signaling endpoint. A private L
 
 ## Rules
 
-Choose one of five cards each turn. The host draws a replacement automatically. A direct drive covers the full distance. Where available, a detour trades 25 km for protection until the car drives again.
+Choose **Individual** for a 700 km rally, or **Teams** with four drivers for 1,000 km. The host can allow an extension before starting an individual rally. Each game is one scored rally. When all humans choose **Rematch**, a new rally starts at zero on the same connections, with the same lineup and a rotating first driver.
 
-| Card | Direct distance | Effect |
-| --- | ---: | --- |
-| Sprint | 150 km | Cover ground quickly. |
-| Cruise | 100 km | Make steady progress. |
-| Flat battery | 75 km | Optionally stop an exposed opponent already on the road. No attack on the finishing move. |
-| Spare battery | 75 km | Keep it to clear a flat battery once, or drive with it. |
-| Fast charger | 50 km | Protect the car from flat batteries for the rest of the rally. |
+Each driver gets six private cards. At the start of each turn the engine draws one more if possible. Choose one legal play or discard one card face up if no card can be played. Tap a car to inspect its public distance cards, trumps and point breakdown. The discard pile never returns to the deck. When the pile runs out, play the remaining hands until a car finishes or everyone runs out of cards.
 
-An attack pauses play until the affected driver responds. In a team, this is the next driver on that team in normal turn order. A spare or charger counters immediately without moving or consuming the next turn. **Continue** leaves the battery empty. Next turn, play a spare or charger to drive again, or discard another card for a stationary charging stop. Normal order resumes after the attacker.
+The deck contains 110 cards across 19 designs. Start with **Go** or **Right of way**. Drive with 25 km (12 copies), 50 km (11), 75 km (11), 100 km (12) or 200 km (4). Each car may use at most two 200 km cards. All distance counts, including the final card in full.
 
-The first car to reach 1,000 km ends the rally. Distance is capped at the finish. Each km scores one point. The first car to pass each of 250, 500 and 750 km earns 25 points. Highest score wins, then longest distance, then shared rank. When all humans choose **Rematch**, a new rally starts on the same connections with the same lineup and a rotating first driver.
+| Hazard | Remedy | Permanent trump |
+| --- | --- | --- |
+| Flat tire ×3 | Spare tire ×6, then Go | Rally service ×1 |
+| Motor failure ×3 | Repair kit ×6, then Go | Garage ×1 |
+| Flat battery ×3 | Spare battery ×6, then Go | Fast charger ×1 |
+| Stop ×5 | Go ×14 | Right of way ×1 |
+| Speed limit ×4 | End of speed limit ×6 | Right of way (same card) |
+
+Target a moving, unprotected opponent with no active hazard. Speed limits allow only 25 km and 50 km. Other hazards stop the car. A matching trump clears a hazard and protects the car for the rest of the rally. Right of way also waives the need for Go after repairs.
+
+An attack pauses play without a timer. The affected driver can accept with **Continue** or use a matching trump immediately. In teams the next eligible partner responds. An instant counter discards the attack and gives the responding driver the next turn, skipping intervening seats. The engine draws a replacement and a normal card if available.
+
+### Scoring
+
+The first car across the finish wins the rally. The points ranking is separate, with equal totals sharing a place. Tap a result to see its breakdown.
+
+| Award | Points |
+| --- | ---: |
+| Per kilometer | 1 |
+| Rally win | 400 |
+| Per trump | 100 |
+| All four trumps | 300 extra |
+| Each instant counter | 200 extra |
+| Win without playing a 200 km card | 300 extra |
+| Each opponent still at 0 km | 500 for the winner |
+| Extension | 200 |
+
+If enabled, the first driver to reach 700 km may secure the win or extend the race to 1,000 km. The eventual winner earns both the win bonus and the extension bonus. If nobody finishes, there is no win bonus. In an unsuccessful extension, every opponent of the caller earns 200 points.
 
 ## Architecture and verification
 
-- The Rust core in [src/lib.rs](src/lib.rs) owns the seeded draw pile, private hands, legal actions, reactions, bot choice and scoring. [The Wasm boundary](src/wasm.rs) accepts a bounded replay. Bots use the public board and their own legal options.
-- The host browser is trusted. [The room](game/table.ts) assigns each WebRTC channel one seat, validates the match ID and expected revision, and sends each guest only the public table and their own cards and choices. Signaling exchanges one offer and answer per invitation for up to five minutes. It never receives rally moves. Local preview signaling lives under `/connection-test/_signal/`. The hosted path is `/1000km/connection-test/_signal/` on games.gehri.xyz.
-- The host saves confirmed actions in IndexedDB. Save schema 1 stores seat assignments, the start seed, choices, votes and rally ID. The move count is the revision. The replay format depends on the shuffle algorithm, card order and legal action order. Migrate the schema before changing any of them. A stale tab cannot replace a newer save. An unreadable record can be exported before resetting it.
+- The Rust core in [src/lib.rs](src/lib.rs) owns the seeded draw pile, private hands, legal actions, reactions, bot choice and scoring. [Match handling](src/matches.rs) validates saves, actions and rematches. The guide reads the deck and scoring schedule from the same Rust definitions. [The Wasm boundary](src/wasm.rs) accepts a bounded replay. Bots use the public board and their own legal options.
+- The host browser is trusted. [The room](game/table.ts) assigns each WebRTC channel one seat and sends each guest only the public table and their own cards and choices. Signaling exchanges one offer and answer per invitation for up to five minutes. It never receives rally moves. Local preview signaling lives under `/connection-test/_signal/`. The hosted path is `/1000km/connection-test/_signal/` on games.gehri.xyz.
+- The host saves confirmed actions in IndexedDB. Save schema 2 stores seat assignments, the extension setting, start seed, choices, votes and rally ID. The move count is the revision. The replay format depends on the shuffle algorithm, card order and legal action order. Migrate the schema before changing any of them. A stale tab cannot replace a newer save. The former five-type prototype used an incompatible deck. Schema 1 and unreadable records are preserved for export until the player explicitly resets them.
 - The installed app scopes its manifest, service worker and verified assets to `/1000km/`. An update waits for a safe point in every tab. Version metadata comes from `package.json` and Git. For a release build, set both `RELEASE_TAG=vX.Y.Z` and `SOURCE_REVISION` to the checked-out commit. The build does not publish.
-- The visual system uses Outfit for controls, Racing Sans One for the wordmark and distances, a warm light canvas with navy type, red primary actions and teal direct routes. Shared controls and mobile layout rules live in [style.css](game/style.css).
+- The visual system uses Outfit for controls, Racing Sans One for the wordmark and distances, a warm light canvas with navy type, red primary actions and teal driving controls. Shared controls and mobile layout rules live in [style.css](game/style.css).
 
 ```sh
 bunx playwright install chromium webkit
