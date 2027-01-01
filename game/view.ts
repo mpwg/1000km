@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { names, results, scoreSheet } from "./score.ts";
 import { panorama } from "./art.ts";
 import { motif } from "./motifs.ts";
 import type { Card, Move, Car } from "./engine.ts";
@@ -28,16 +29,6 @@ export function inviteButton(t: Text, i: number) {
 
 function cardFace(t: Text, card: Card) {
   return `<span class="value">${kilometres[card]} <small>km</small></span>${motif(card)}<span class="caption">${t(card === "station" ? "shortStation" : card === "spare" ? "shortSpare" : card)}</span>`;
-}
-function names(t: Text, table: Table) {
-  const driver = (i: number) =>
-    i === table.seat
-      ? t("me")
-      : table.bots[i]
-        ? ["", "Mika", "Nora", "Luca"][i]
-        : t("driver", { n: i + 1 });
-  const side = (i: number) => (table.teams ? t("team", { letter: i % 2 ? "B" : "A" }) : driver(i));
-  return { driver, side };
 }
 export function grid(t: Text, table: Table) {
   const { bots, seat, teams, present } = table;
@@ -108,20 +99,7 @@ export function race(t: Text, table: Table, selected: number, waiting: boolean) 
   const { sides, actor, reaction, events } = board;
   const { driver, side } = names(t, table);
   const head = `data-revision="${board.revision}" data-seat="${seat}"`;
-  if (actor === null) {
-    const ranked = sides.map((s, i) => ({ ...s, i })).sort((a, b) => a.rank - b.rank);
-    const voters = bots.filter((bot) => !bot).length;
-    const winner = ranked[0];
-    return `<section class="results" ${head} data-results>
-      <div class="cup">${icon("trophy")}</div>
-      <h2>${t("results")}</h2>
-      <h1>${ranked[1].rank === 1 ? t("draw") : !teams && winner.i === seat ? t("youWon") : t("won", { name: side(winner.i) })}</h1>
-      <ol>${ranked.map((s) => `<li><b>${s.rank}.</b>${helmet(s.i)}<div><strong>${side(s.i)}</strong><small>${t("scoreDetail", { km: s.km, points: s.score - s.km })}</small></div><b data-score>${t("points", { n: s.score })}</b></li>`).join("")}</ol>
-      <button class="main-action" data-do="rematch" ${votes.includes(seat) || waiting ? "disabled" : ""}>${t("rematch")}${icon("next")}</button>
-      ${voters > 1 ? `<p role="status">${t("votes", { yes: votes.length, total: voters })}</p>` : ""}
-      <button class="text-btn" data-do="leave">${t("newRace")}</button>
-    </section>`;
-  }
+  if (actor === null) return results(t, table, waiting);
   const current = seat % sides.length;
   const me = sides[current];
   const active = actor === seat;
