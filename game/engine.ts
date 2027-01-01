@@ -62,11 +62,7 @@ export async function engine(wasm: ArrayBuffer): Promise<Engine> {
     new Uint8Array(api.memory.buffer, start, input.length).set(input);
     const length = api.rally_evaluate();
     if (!length) return null;
-    const output = new Uint8Array(
-      api.memory.buffer,
-      api.rally_output(),
-      length,
-    );
+    const output = new Uint8Array(api.memory.buffer, api.rally_output(), length);
     return JSON.parse(decoder.decode(output));
   };
 }

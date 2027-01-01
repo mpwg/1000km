@@ -5,9 +5,7 @@ import { engine } from "./engine";
 
 test("the built Wasm replays the same private cards, rejects invalid turns and finishes a rally", async () => {
   const simulate = await engine(
-    await Bun.file(
-      "target/wasm32-unknown-unknown/release/rally.wasm",
-    ).arrayBuffer(),
+    await Bun.file("target/wasm32-unknown-unknown/release/rally.wasm").arrayBuffer(),
   );
   const record = {
     seed: 101,
