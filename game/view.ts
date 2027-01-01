@@ -3,19 +3,13 @@
 import { names, results, scoreSheet } from "./score.ts";
 import { panorama } from "./art.ts";
 import { motif } from "./motifs.ts";
-import type { Card, Move, Car } from "./engine.ts";
+import type { Move, Car } from "./engine.ts";
 import { icon, helmet, car } from "./icons.ts";
-import { missing, type Table } from "./table.ts";
+import type { Table } from "./table.ts";
+import type { DeckView } from "./cards.ts";
 import type { Key } from "./text.ts";
 
 export type Text = (key: Key, values?: Record<string, string | number>) => string;
-export const kilometres: Record<Card, number> = {
-  boost: 150,
-  eco: 100,
-  station: 50,
-  spare: 75,
-  empty: 75,
-};
 
 export function pill(command: string, label: string, selected: boolean, disabled = false) {
   return `<button data-do="${command}" aria-pressed="${selected}" ${disabled ? "disabled" : ""}>${label}</button>`;
@@ -27,10 +21,7 @@ export function inviteButton(t: Text, i: number) {
   return `<button data-do="invite-${i}" class="invite" aria-label="${t("invite", { n: i + 1 })}">${icon("qr")} ${t("qr")}</button>`;
 }
 
-function cardFace(t: Text, card: Card) {
-  return `<span class="value">${kilometres[card]} <small>km</small></span>${motif(card)}<span class="caption">${t(card === "station" ? "shortStation" : card === "spare" ? "shortSpare" : card)}</span>`;
-}
-export function grid(t: Text, table: Table) {
+export function grid(t: Text, table: Table, deck: DeckView) {
   const { bots, seat, teams, present } = table;
   const { driver, side } = names(t, table);
   const count = bots.length;
@@ -61,51 +52,69 @@ export function grid(t: Text, table: Table) {
   return `<section class="grid" data-seat="${seat}">
    <div class="poster" aria-hidden="true">
      <div class="scene">${panorama()}</div>
-     <div class="fan">${(["eco", "boost", "station"] as const).map((card) => `<div class="card ${card}">${cardFace(t, card)}</div>`).join("")}</div>
+     <div class="fan">${(["km50", "km100", "station"] as const).map((card) => `<div class="${deck.style(card)}">${deck.face(t, card)}</div>`).join("")}</div>
    </div>
    <div class="setup">
     <h1>${t(control ? "newRace" : "lineUp")}</h1>
     ${options}
+    <div class="course"><b>${icon("flag")}${t("km", { n: teams ? 1000 : 700 })}</b>
+      ${control && !teams ? `<button data-do="extension" aria-pressed="${table.extension}">${t("switchExtension")}<i></i></button>` : t(teams ? "teams" : table.extension ? "extensionAllowed" : "solo")}
+    </div>
     ${control ? `<h2>${t("lineUp")}</h2>` : ""}
     <ol class="seats">${seats}</ol>
-    ${control ? `<button class="main-action" data-do="start" ${missing(table) !== -1 ? "disabled" : ""}>${icon("flag")}${t("start")}${icon("next")}</button>` : `<p role="status">${t("waiting")}</p>`}
+    ${control ? `<button class="main-action" data-do="start" ${!present.every(Boolean) ? "disabled" : ""}>${icon("flag")}${t("start")}${icon("next")}</button>` : `<p role="status">${t("waiting")}</p>`}
    </div>
  </section>`;
 }
 
 function stateName(car: Car): Key {
-  return ({ ready: "readyRoute", detour: "detour", empty: "onEmpty", station: "shield" } as const)[
-    car.battery
-  ];
+  return (
+    {
+      start: "starting",
+      ready: "go",
+      repaired: "needsGo",
+      stop: "stop",
+      motor: "motor",
+      empty: "empty",
+      flat: "flat",
+      limit: "pace",
+    } as const
+  )[car.status];
+}
+export function tableau(t: Text, table: Table, index: number) {
+  const car = table.game!.board.sides[index];
+  const trumps = car.trumps
+    .map(
+      (card) =>
+        `<li>${motif(card)}<b>${t(card)}</b>${car.blitz.includes(card) ? `<small>${t("blitz")}</small>` : ""}</li>`,
+    )
+    .join("");
+  return `<article><h3>${t(stateName(car))}</h3>
+    <p>${car.distances.map((card) => t(card)).join(" + ") || t("km", { n: 0 })}</p>
+    <h3>${t("trumps")}</h3><ol class="guide">${trumps || "–"}</ol>
+    <h3>${t("breakdown")}</h3>${scoreSheet(t, car)}</article>`;
 }
 
 export function recordText(t: Text, table: Table, event: Move) {
   const { side, driver } = names(t, table);
-  const text = event.target === null ? t(event.route) : t("drain", { name: side(event.target) });
-  return [
-    driver(event.actor),
-    event.card ? t(event.card) : "",
-    text,
-    event.delta ? "+" + t("km", { n: event.delta }) : "",
-    event.gate ? t("lead", { km: event.gate }) : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const text = event.target === null ? t(event.route) : t("attack", { name: side(event.target) });
+  return [driver(event.actor), event.card ? t(event.card) : "", text].filter(Boolean).join(" · ");
 }
 
-export function race(t: Text, table: Table, selected: number, waiting: boolean) {
+export function race(t: Text, table: Table, selected: number, waiting: boolean, deck: DeckView) {
   const { bots, seat, teams } = table;
-  const { board, hand, options, votes } = table.game!;
-  const { sides, actor, reaction, events } = board;
-  const { driver, side } = names(t, table);
-  const head = `data-revision="${board.revision}" data-seat="${seat}"`;
+  const { board, hand, options } = table.game!;
+  const { sides, actor, reaction, events, goal, extending } = board;
   if (actor === null) return results(t, table, waiting);
-  const current = seat % sides.length;
-  const me = sides[current];
+  const { driver, side } = names(t, table);
+  const me = sides[seat % sides.length];
   const active = actor === seat;
   const reacting = reaction !== null;
+  const incoming = events[0]?.card;
   const title = active
-    ? t(reacting ? "react" : "yourTurn")
+    ? reacting && incoming
+      ? t("react", { card: t(incoming) })
+      : t(extending ? "extensionDecision" : "yourTurn")
     : t(reacting ? "reacts" : "turn", { driver: driver(actor) });
   const rows = sides
     .map((s, i) => {
@@ -116,49 +125,67 @@ export function race(t: Text, table: Table, selected: number, waiting: boolean) 
           : i === seat
             ? t("driver", { n: i + 1 })
             : t(i === 0 ? "host" : "connected");
-      return `<div data-side="${i}" class="lane ${actor % sides.length === i ? "active" : ""}">
-      <div class="driver">${helmet(i)}<div><strong>${side(i)}</strong><small>${drivers}</small></div></div>
-      <div class="track"><div class="trail" style="width:${s.km / 10}%"></div>
-        ${board.gates.map((gate, j) => `<i class="gate ${gate === i ? "earned" : ""}" style="left:${25 * (j + 1)}%">${gate === i ? "+25" : ""}</i>`).join("")}
-        <span class="vehicle" style="left:${s.km / 10}%">${car(i)}</span>
-      </div>
-      <div class="distance"><strong>${t("km", { n: s.km })}</strong><small class="${s.battery}">${t(stateName(s))}</small></div>
+      const progress = Math.min(100, (s.km * 100) / goal);
+      return `<button type="button" data-do="side-${i}" data-side="${i}" class="lane ${actor % sides.length === i ? "active" : ""}" aria-haspopup="dialog">
+      <span class="driver">${helmet(i)}<span><strong>${side(i)}</strong><small>${drivers}</small></span></span>
+      <span class="track"><span class="trail" style="width:${progress}%"></span>
+        <span class="vehicle" style="left:${progress}%">${car(i)}</span>
+        <span class="protection">${s.trumps.map((card) => `<span aria-label="${t(card)}" role="img">${motif(card)}</span>`).join("")}</span>
+      </span>
+      <span class="distance"><strong>${t("km", { n: s.km })}</strong><small class="${s.status}">${t(stateName(s))}</small></span>
       <b class="score">${t("points", { n: s.score })}</b>
-    </div>`;
+    </button>`;
     })
     .join("");
-  let hint: Key = "choose";
-  if (reacting) hint = options.length === 1 ? "noCounter" : "reactionHelp";
-  else if (me.battery === "empty") hint = "chargeHelp";
-  else if (hand[selected] === "empty")
-    hint = options.some((o) => o.target !== null) ? "emptyHelp" : "emptyNoTarget";
-  else if (hand[selected] === "station") hint = "stationHelp";
-  else if (hand[selected] === "spare") hint = "spareHelp";
-  else if (me.battery !== "station") hint = "routeHelp";
+
+  const choice = options.find((o) => o.slot === selected);
+  const picked = hand[selected];
+  function hint() {
+    if (!active) return events.length ? recordText(t, table, events[0]) : t("hand");
+    if (extending) return t("extensionHelp");
+    if (reacting) return picked ? t("reactionHelp", { card: t(picked) }) : t("noCounter");
+    if (!picked || !choice) return t("hand");
+    const help =
+      choice.route === "discard"
+        ? t("discardHelp")
+        : choice.route === "drive" && me.km + choice.delta >= goal
+          ? t("lastDrive")
+          : deck.effect(t, picked, me);
+    return t("playHint", { card: t(picked), effect: help });
+  }
   const cards = hand
     .map((card, i) => {
       const available = options.some((o) => o.slot === i);
-      return `<button data-card="${card}" data-do="select-${i}" class="card ${card}" aria-label="${t("selected", { card: t(card), km: kilometres[card] })}" aria-pressed="${available && selected === i}" ${!available || waiting ? "disabled" : ""}>${cardFace(t, card)}</button>`;
+      return `<button data-card="${card}" data-do="select-${i}" class="${deck.style(card)}" aria-label="${t(card)}" aria-pressed="${available && selected === i}" ${!available || waiting ? "disabled" : ""}>${deck.face(t, card)}</button>`;
     })
     .join("");
   const actions = options
     .map((o, i) => {
       if (o.slot !== null && o.slot !== selected) return "";
-      const label = o.target !== null ? t("drain", { name: side(o.target) }) : t(o.route);
-      const symbol = o.route === "safe" ? "shield" : o.route === "fast" ? "next" : "electric";
+      const label = o.target !== null ? t("attack", { name: side(o.target) }) : t(o.route);
+      const symbol =
+        o.route === "blitz"
+          ? "bolt"
+          : o.route === "trump"
+            ? "shield"
+            : o.route === "finish"
+              ? "flag"
+              : "next";
       return `<button data-route="${o.route}" data-do="play-${i}" ${waiting ? "disabled" : ""}>${icon(symbol)}${label}${o.delta ? `<b>+${t("km", { n: o.delta })}</b>` : ""}</button>`;
     })
     .join("");
-  return `<section class="race" ${head} data-actor="${actor}">
+  return `<section class="race" data-revision="${board.revision}" data-seat="${seat}" data-actor="${actor}">
   <div class="board">
-   <div class="race-title"><b>${icon("flag")}${t(teams ? "teams" : "solo")} · 1000 km</b>
+   <div class="race-title"><b>${icon("flag")}${t(teams ? "teams" : "solo")} · ${t("km", { n: goal })}</b>
+   <span data-stock aria-label="${t("stock")}"><i></i>${board.remaining}</span>
    <button class="text-btn" data-do="log">${icon("log")}${t("gameLog")}</button></div>
    ${rows}
   </div>
-  <div class="turn" role="status"><h1>${title}</h1><p>${active ? t(hint) : events.length ? recordText(t, table, events[0]) : t("hand")}</p></div>
-  <div class="hand ${reacting && active ? "reacting" : ""}" role="group" aria-label="${t("hand")}">${cards}</div>
+  <div class="turn" role="status"><h1>${title}</h1><p>${hint()}</p></div>
+  <div class="hand ${active ? "active-hand" : ""}" role="group" aria-label="${t("hand")}">${cards}</div>
   <div class="actions">${actions}</div>
-  ${active && events.length ? `<p class="last">${recordText(t, table, events[0])}</p>` : ""}
+  <div class="last">${active && events.length ? `<span>${recordText(t, table, events[0])}</span>` : ""}
+    <span>${t("pile")} · ${board.discard ? t(board.discard) : "–"}</span></div>
  </section>`;
 }
 

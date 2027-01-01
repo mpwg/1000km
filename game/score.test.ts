@@ -61,6 +61,7 @@ function result(lang: Lang, sides: Car[], winner: number | null) {
         votes: [],
         options: [],
         hand: [],
+        preferred: null,
       },
     },
     false,

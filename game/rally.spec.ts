@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { chromium, expect, test, webkit, type Page } from "@playwright/test";
+import type { Replay } from "./engine";
 import decodeQR from "qr/decode.js";
 
 const start = (page: Page) => page.getByRole("button", { name: "Start rally" });
@@ -14,11 +15,7 @@ async function fits(page: Page) {
 async function turn(page: Page) {
   const board = page.locator("[data-revision]");
   const revision = await board.getAttribute("data-revision");
-  const route = page
-    .locator(
-      '[data-route="fast"], [data-route="yield"], [data-route="charge"], [data-route="swap"], [data-route="install"]',
-    )
-    .first();
+  const route = page.locator("[data-route]").first();
   await route.press("Enter");
   await expect(board).not.toHaveAttribute("data-revision", revision!);
 }
@@ -26,6 +23,7 @@ test("a mobile offline rally resumes the same hand, finishes by keyboard, and re
   page,
   context,
 }, info) => {
+  test.setTimeout(155_000);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/1000km/");
   await expect(start(page)).toBeVisible();
@@ -42,9 +40,11 @@ test("a mobile offline rally resumes the same hand, finishes by keyboard, and re
   await start(offline).press("Enter");
   await expect(offline.locator("[data-side]")).toHaveCount(2);
   const cards = offline.locator("[data-card]");
-  await expect(cards).toHaveCount(5);
-  await cards.nth(1).press("Enter");
-  await expect(cards.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(cards).toHaveCount(7);
+  await expect(offline.locator("[data-stock]")).toContainText("85");
+  const first = offline.locator("[data-card]:enabled").first();
+  await first.press("Enter");
+  await expect(first).toHaveAttribute("aria-pressed", "true");
   await turn(offline);
   await expect(offline.locator('[data-actor="0"]')).toBeVisible();
   const codes = () => cards.evaluateAll((nodes) => nodes.map((el) => el.getAttribute("data-card")));
@@ -69,7 +69,7 @@ test("a mobile offline rally resumes the same hand, finishes by keyboard, and re
   await offline.setViewportSize({ width: 812, height: 375 });
   await fits(offline);
   await offline.setViewportSize({ width: 390, height: 844 });
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < 130; i++) {
     await offline.locator('[data-actor="0"],[data-results]').first().waitFor();
     if (await offline.locator("[data-results]").count()) break;
     await turn(offline);
@@ -77,7 +77,8 @@ test("a mobile offline rally resumes the same hand, finishes by keyboard, and re
   await expect(button(offline, "Revanche")).toBeEnabled();
   await offline.screenshot({ path: info.outputPath("results.png"), fullPage: true });
   await button(offline, "Revanche").press("Enter");
-  await expect(cards).toHaveCount(5);
+  await expect(cards).toHaveCount(6);
+  await expect(offline.locator(".race-title")).toContainText("1000 km");
   await expect(offline.locator("[data-side]")).toHaveCount(2);
 });
 
@@ -91,17 +92,34 @@ test("a stale tab cannot replace a newer turn or silently erase a saved rally", 
   const other = await context.newPage();
   await other.goto("/1000km/");
   await expect(other.locator("[data-revision='0']")).toBeVisible();
-  await page
-    .locator("[data-card=eco], [data-card=boost], [data-card=empty], [data-card=spare]")
-    .first()
-    .click();
-  await page.locator("[data-route=safe]").dblclick();
+  await page.locator("[data-route]").first().dblclick();
   await expect(page.locator("[data-revision='2']")).toBeVisible();
-  await other.locator("[data-route=fast]").click();
+  await other.locator("[data-route]").click();
   await expect(other.getByRole("alert")).toContainText("tab");
   await other.reload();
   await expect(other.locator("[data-revision='2']")).toBeVisible();
 });
+
+async function resume(page: Page, record: Replay, bots: boolean[]) {
+  await page.evaluate(
+    (save) =>
+      new Promise<void>((resolve, reject) => {
+        const db = indexedDB.open("1000km:rally");
+        db.onsuccess = () => {
+          const tx = db.result.transaction("saves", "readwrite");
+          tx.objectStore("saves").put(save, "current");
+          tx.oncomplete = () => {
+            db.result.close();
+            resolve();
+          };
+          tx.onabort = () => reject(tx.error);
+        };
+        db.onerror = () => reject(db.error);
+      }),
+    { schema: 2, id: "0123456789abcdef0123456789abcdef", bots, votes: [], record },
+  );
+  await page.reload();
+}
 
 async function scan(host: Page, guest: Page, driver: number) {
   await button(host, `Invite driver ${driver}`).click();
@@ -141,9 +159,10 @@ test("four direct seats complete an individual rally and vote for one rematch", 
     await start(host).click();
     for (const p of pages) {
       await expect(p.locator("[data-side]")).toHaveCount(4);
-      await expect(p.locator("[data-card]")).toHaveCount(5);
+      await expect(p.locator(".race-title")).toContainText("700 km");
+      await expect(p.locator("[data-card]")).toHaveCount(p === host ? 7 : 6);
     }
-    for (let i = 0; i < 65; i++) {
+    for (let i = 0; i < 131; i++) {
       await expect(host.locator(`[data-revision="${i}"]`)).toBeVisible();
       if (await host.locator("[data-results]").count()) break;
       const actor = Number(await host.locator("[data-actor]").getAttribute("data-actor"));
@@ -205,9 +224,9 @@ test("the entire four-driver board and next move fit a laptop without scrolling"
   await start(page).click();
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: info.outputPath("desktop.png"), fullPage: true });
-  await expect(page.locator("[data-route=fast]")).toBeInViewport({ ratio: 1, timeout: 800 });
+  await expect(page.locator("[data-route]")).toBeInViewport({ ratio: 1, timeout: 800 });
   await page.setViewportSize({ width: 320, height: 640 });
-  await expect(page.locator("[data-route=fast]")).toBeInViewport({ ratio: 1, timeout: 800 });
+  await expect(page.locator("[data-route]")).toBeInViewport({ ratio: 1, timeout: 800 });
   await expect(page.locator(".score").first()).toBeVisible({ timeout: 800 });
   await fits(page);
 });
@@ -222,42 +241,22 @@ test("resuming a team counter preserves the decision and ignores a repeated tap"
     await host.goto("/1000km/");
     await expect(start(host)).toBeVisible();
     // Seat 3 has just played Flat battery against team B, with seat 4 due next.
-    await host.evaluate(
-      () =>
-        new Promise<void>((resolve, reject) => {
-          const db = indexedDB.open("1000km:rally");
-          db.onsuccess = () => {
-            const tx = db.result.transaction("saves", "readwrite");
-            tx.objectStore("saves").put(
-              {
-                schema: 1,
-                id: "0123456789abcdef0123456789abcdef",
-                bots: [false, true, true, false],
-                votes: [],
-                record: {
-                  count: 4,
-                  teams: true,
-                  start: 0,
-                  seed: 6,
-                  moves: [
-                    [0, 0],
-                    [1, 0],
-                    [2, 6],
-                  ],
-                },
-              },
-              "current",
-            );
-            tx.oncomplete = () => {
-              db.result.close();
-              resolve();
-            };
-            tx.onabort = () => reject(tx.error);
-          };
-          db.onerror = () => reject(db.error);
-        }),
+    await resume(
+      host,
+      {
+        count: 4,
+        teams: true,
+        start: 0,
+        seed: 149,
+        extension: false,
+        moves: [
+          [0, 0],
+          [1, 0],
+          [2, 1],
+        ],
+      },
+      [false, true, true, false],
     );
-    await host.reload();
     const guest = await other.newPage({ locale: "de-CH", viewport: { width: 375, height: 812 } });
     await scan(host, guest, 4);
     await expect(guest.locator("[data-route=yield]")).toHaveText("Weiter");
@@ -267,13 +266,24 @@ test("resuming a team counter preserves the decision and ignores a repeated tap"
     await expect(button(host, "Invite driver 4")).toBeVisible({ timeout: 20000 });
     await scan(host, back, 4);
     await expect(back.locator("[data-route=yield]")).toBeVisible();
-    await expect(back.locator("[data-card=boost]")).toBeDisabled();
+    await expect(back.locator("[data-card=repair]")).toBeDisabled();
     await back.locator("[data-card=station]").click();
     await back.screenshot({ path: info.outputPath("reaction.png"), fullPage: true });
-    await back.locator("[data-route=install]").dblclick();
+    await back.locator("[data-route=blitz]").dblclick();
     await expect(host.locator("[data-actor='3'][data-revision='4']")).toBeVisible();
-    await expect(back.locator("[data-side='1']")).toContainText("Dauerschutz");
+    await expect(back.locator("[data-side='1']")).toContainText("300 Pkt.");
+    await expect(back.locator("[data-card]")).toHaveCount(7);
+    await back.locator("[data-side='1']").click();
+    const sheet = back.getByRole("dialog");
+    await expect(sheet).toContainText("Schnellladestation");
+    await expect(sheet.locator("dd")).toHaveText(["0 km", "+100", "+200", "300 Pkt."]);
+    await back.keyboard.press("Escape");
     await expect(back.locator("[data-route=yield]")).toHaveCount(0);
+    // A card selection between taps makes the second input a deliberate play, even if the
+    // browser carries over its click count from the previous action at these coordinates.
+    await back.locator("[data-card=km100]").click();
+    await back.locator("[data-route=drive]").dispatchEvent("click", { detail: 2 });
+    await expect(host.locator("[data-revision='5']")).toBeVisible({ timeout: 2000 });
   } finally {
     await other.close();
   }
@@ -302,7 +312,7 @@ test("touch play advances the car, respects reduced motion and saves a muted thr
   browser,
   browserName,
 }, info) => {
-  test.setTimeout(65000);
+  test.setTimeout(155_000);
   const phone = await browser.newPage({
     locale: "de-CH",
     isMobile: true,
@@ -317,7 +327,25 @@ test("touch play advances the car, respects reduced motion and saves a muted thr
     await button(phone, "Schließen").tap();
     await button(phone, "Rallye starten").tap();
     await expect(phone.locator("[data-side]")).toHaveCount(3);
-    await phone.locator("[data-route=fast]").tap();
+    // A recorded opener with Go, then two bot turns, gives the driver a choice of distances.
+    await resume(
+      phone,
+      {
+        count: 3,
+        teams: false,
+        start: 0,
+        seed: 4,
+        extension: false,
+        moves: [
+          [0, 0],
+          [1, 6],
+          [2, 1],
+        ],
+      },
+      [false, true, true],
+    );
+    await phone.locator("[data-card=km75]").tap();
+    await phone.locator("[data-route=drive]").tap();
     await expect(phone.locator("[data-side='0'] .vehicle")).not.toHaveCSS("left", "0px");
     await expect(phone.locator("[data-side='0'] .vehicle")).toHaveCSS("animation-name", "advance", {
       timeout: 500,
@@ -334,18 +362,25 @@ test("touch play advances the car, respects reduced motion and saves a muted thr
     await button(phone, "Einstellungen").tap();
     await expect(phone.getByLabel("Lautstärke")).toHaveValue("0");
     await button(phone, "Schließen").tap();
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 130; i++) {
       await phone.locator('[data-actor="0"],[data-results]').first().waitFor();
       if (await phone.locator("[data-results]").count()) break;
       const before = await phone.locator("[data-revision]").getAttribute("data-revision");
-      const best = phone.locator('[data-card="boost"]:enabled, [data-card="station"]:enabled');
+      const best = phone.locator('[data-card="km200"]:enabled, [data-card="station"]:enabled');
       if (await best.count()) await best.first().tap();
+      else {
+        const picked = phone.locator("[data-card][aria-pressed=true]");
+        if (await picked.count()) await picked.tap();
+      }
       const action = phone.locator("[data-route]:not([data-route=yield])").first();
       if (await action.count()) await action.tap();
       else await phone.locator("[data-route=yield]").tap();
       await expect(phone.locator("[data-revision]")).not.toHaveAttribute("data-revision", before!);
     }
     await expect(phone.locator("[data-score]")).toHaveCount(3);
+    await phone.locator("summary").first().tap();
+    await expect(phone.locator("details[open] .breakdown")).toContainText("Summe");
+    await fits(phone);
     await phone.screenshot({ path: info.outputPath("touch-finish.png"), fullPage: true });
     await button(phone, "Revanche").tap();
     await expect(phone.locator("[data-side]")).toHaveCount(3);
@@ -359,11 +394,110 @@ test("the browser's tap count cannot suppress a new turn after another driver ac
 }) => {
   await page.goto("/1000km/");
   await start(page).click();
-  await page.locator("[data-card]:not(.station)").first().click();
-  await page.locator("[data-route=safe]").click();
+  await page.locator("[data-route]").first().click();
   await expect(page.locator("[data-actor='0'][data-revision='2']")).toBeVisible();
   // Chromium can keep counting quick taps at the same coordinates across
   // separate turns, even after the host has acknowledged both players.
-  await page.locator("[data-route=fast]").dispatchEvent("click", { detail: 2 });
+  await page.locator("[data-route]").first().dispatchEvent("click", { detail: 2 });
   await expect(page.locator("[data-revision='2']")).toHaveCount(0, { timeout: 1000 });
 });
+
+test("the host can enable extension for solo and sees the deck state and public tableau", async ({
+  page,
+}) => {
+  await page.goto("/1000km/");
+  await expect(start(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Allow extension" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await button(page, "Allow extension").click();
+  await expect(button(page, "Allow extension")).toHaveAttribute("aria-pressed", "true");
+  await start(page).click();
+  await expect(page.locator(".race-title")).toContainText("700 km");
+  await expect(page.locator("[data-stock]")).toContainText("97");
+  await expect(page.locator("[data-card]")).toHaveCount(7);
+  await expect(page.locator("[data-route=drive]")).toHaveCount(0);
+  await page.locator("[data-side='0']").click();
+  await expect(page.getByRole("dialog")).toContainText("0 km");
+  await expect(page.getByRole("dialog")).toContainText("Trumps");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-revision='0']")).toBeVisible();
+});
+
+test("the bilingual guide shows the entire EV deck and the agreed scoring schedule", async ({
+  page,
+}) => {
+  await page.goto("/1000km/");
+  await expect(start(page)).toBeVisible();
+  for (const [rules, charger, bonus] of [
+    ["How to play", "Fast charger", "Instant counter"],
+    ["Spielregeln", "Schnellladestation", "Blitzreaktion"],
+  ]) {
+    await button(page, rules).click();
+    const modal = page.getByRole("dialog");
+    await expect(modal).toContainText(charger);
+    await expect(modal.locator("[data-guide]")).toHaveCount(19);
+    await expect(modal.getByRole("row").filter({ hasText: bonus })).toContainText("200");
+    await expect(modal).not.toContainText(/detour|Umweg|Benzin|Tankstelle/i);
+    await page.keyboard.press("Escape");
+    if (rules === "How to play") {
+      await button(page, "Settings").click();
+      await button(page, "Deutsch").click();
+      await page.keyboard.press("Escape");
+    }
+  }
+});
+
+for (const extend of [true, false]) {
+  test(`a saved 700 km decision lets the driver ${extend ? "extend to 1000 km" : "secure the 400 points"}`, async ({
+    page,
+  }, info) => {
+    await page.goto("/1000km/");
+    await expect(start(page)).toBeVisible();
+    await resume(
+      page,
+      {
+        count: 2,
+        teams: false,
+        start: 0,
+        seed: 108,
+        extension: true,
+        moves: [
+          [0, 0],
+          [1, 2],
+          [0, 3],
+          [1, 2],
+          [0, 0],
+          [1, 3],
+          [0, 1],
+          [1, 0],
+          [0, 0],
+          [0, 2],
+          [1, 2],
+          [0, 1],
+          [1, 0],
+          [0, 0],
+          [1, 2],
+          [0, 0],
+        ],
+      },
+      [false, true],
+    );
+    await expect(page.locator("[data-side='0']")).toContainText("700 km");
+    await expect(page.locator("[data-route=extend]")).toBeEnabled();
+    await expect(page.locator("[data-route=finish]")).toBeEnabled();
+    if (extend) {
+      await page.locator("[data-route=extend]").click();
+      await expect(page.locator(".race-title")).toContainText("1000 km");
+      await page.reload();
+      await expect(page.locator(".race-title")).toContainText("1000 km");
+    } else {
+      await page.locator("[data-route=finish]").click();
+      await expect(page.locator("[data-score]").first()).toHaveText("1100 pts");
+      await page.locator("summary").first().click();
+      await expect(page.locator("details[open] dd")).toHaveText(["700 km", "+400", "1100 pts"]);
+      await page.screenshot({ path: info.outputPath("score-details.png") });
+    }
+  });
+}

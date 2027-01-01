@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import encodeQR from "qr";
+import { DeckView } from "./cards.ts";
+import { names } from "./score.ts";
 import { engine } from "./engine.ts";
 import { REVISION, VERSION, WASM_URL, registerOffline } from "./offline.ts";
 import { icon } from "./icons.ts";
 import { RallyRoom, missing } from "./table.ts";
 import { language, translate, type Lang } from "./text.ts";
-import { grid, race, pause, pill, recordText, type Text } from "./view.ts";
+import { grid, race, tableau, pause, pill, recordText, type Text } from "./view.ts";
 
 const main = document.querySelector("main")!;
 const dialog = document.querySelector("dialog")!;
@@ -28,9 +30,12 @@ const t: Text = (key, args) => translate(lang, key, args);
 let offline: "ready" | "updated" | "error" | undefined;
 let room: RallyRoom;
 let update = () => {};
-let selected = 0;
+let selected = -1;
+let lastControlWasPlay = false;
+let deck: DeckView;
+let viewedSide = 0;
 let last = "";
-let modal: "settings" | "rules" | "leave" | "log" | undefined;
+let modal: "settings" | "rules" | "leave" | "side" | "log" | undefined;
 let opener: string | undefined;
 let sound: AudioContext | undefined;
 
@@ -110,20 +115,12 @@ function showDialog() {
       );
       break;
     case "rules":
+      overlay(t("rules"), deck.guide(t));
+      break;
+    case "side":
       overlay(
-        t("rules"),
-        `<article>${(
-          [
-            ["routing", "howDrive"],
-            ["empty", "howEmpty"],
-            ["station", "howHelp"],
-            ["scoring", "howScore"],
-            ["teams", "howTeam"],
-            ["lineUp", "howJoin"],
-          ] as const
-        )
-          .map(([title, desc]) => `<h3>${t(title)}</h3><p>${t(desc)}</p>`)
-          .join("")}</article>`,
+        t("tableau", { name: names(t, table).side(viewedSide) }),
+        tableau(t, table, viewedSide),
       );
       break;
     case "log":
@@ -160,25 +157,26 @@ function render() {
     ? `<div role="alert">${t(warning)} ${warning === "conflict" ? `<button data-do="reload">${t("reload")}</button>` : ""}</div>`
     : "";
   if (message) {
-    main.innerHTML = `<section class="info"><h2>${t(message === "damaged" ? "newRace" : "joinInfo")}</h2><p role="status">${t(message)}</p>
-    ${message === "damaged" ? `<button class="text-btn" data-do="export">${t("download")}</button>` : ""}
-    ${message !== "connecting" ? `<button class="main-action" data-do="${message === "damaged" ? "leave" : "exit"}">${t("newRace")}</button>` : ""}</section>`;
-  } else if (!game) main.innerHTML = grid(t, table);
+    const recoverable = message === "damaged" || message === "legacy";
+    main.innerHTML = `<section class="info"><h2>${t(recoverable ? "newRace" : "joinInfo")}</h2><p role="status">${t(message)}</p>
+    ${recoverable ? `<button class="text-btn" data-do="export">${t("download")}</button>` : ""}
+    ${message !== "connecting" ? `<button class="main-action" data-do="${recoverable ? "leave" : "exit"}">${t("newRace")}</button>` : ""}</section>`;
+  } else if (!game) main.innerHTML = grid(t, table, deck);
   else if (absent >= 0) main.innerHTML = pause(t, table, absent);
   else {
     const key = game.id + game.board.revision;
     const justMoved = last === game.id + (game.board.revision - 1);
     if (last !== key) {
-      selected = game.options.find((o) => o.route === "install" || o.route === "swap")?.slot ?? 0;
+      selected = game.options[game.preferred ?? 0]?.slot ?? -1;
       last = key;
     }
-    main.innerHTML = race(t, table, selected, room.pending || warning === "conflict");
+    main.innerHTML = race(t, table, selected, room.pending || warning === "conflict", deck);
     const move = game.board.events[0];
     if (justMoved && move?.delta > 0) {
       const side = move.actor % game.board.sides.length;
       const track = main.querySelector<HTMLElement>(`[data-side="${side}"] .track`);
       const start = game.board.sides[side].km - move.delta;
-      track?.style.setProperty("--start", `${start / 10}%`);
+      track?.style.setProperty("--start", `${(start * 100) / game.board.goal}%`);
       track?.classList.add("moving");
     }
   }
@@ -218,10 +216,11 @@ document.addEventListener("click", (event) => {
   const id = btn.dataset.do!;
   const [action, index] = id.split("-");
   const i = Number(index);
-  // Only a response followed immediately by the same seat's drive could
-  // turn a repeated tap into two legal actions. Another driver's turn ends it.
+  // A reaction or an extension decision can leave the same driver in control.
   const { seat, game } = room.table;
-  if (action === "play" && event.detail > 1 && game?.board.events[0]?.actor === seat) return;
+  const repeated = action === "play" && lastControlWasPlay && event.detail > 1;
+  lastControlWasPlay = action === "play" && !repeated;
+  if (repeated && game?.board.events[0]?.actor === seat) return;
   cue(action);
   if (!dialog.open) opener = id;
   switch (action) {
@@ -242,6 +241,14 @@ document.addEventListener("click", (event) => {
       break;
     case "close":
       dismiss();
+      break;
+    case "extension":
+      room.configure(room.table.bots.length, false, !room.table.extension);
+      break;
+    case "side":
+      viewedSide = i;
+      modal = "side";
+      showDialog();
       break;
     case "count":
       room.configure(i, room.table.teams);
@@ -290,6 +297,7 @@ async function boot() {
   const response = await fetch(WASM_URL);
   if (!response.ok) throw new Error("Missing Wasm");
   const run = await engine(await response.arrayBuffer());
+  deck = new DeckView(run.rules);
   room = new RallyRoom(run, render);
   await room.load();
   update = registerOffline(

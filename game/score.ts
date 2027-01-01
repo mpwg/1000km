@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { Car } from "./engine.ts";
+import { bonuses, type Car } from "./engine.ts";
 import { icon, helmet } from "./icons.ts";
 import type { Table } from "./table.ts";
 import type { Text } from "./view.ts";
@@ -17,9 +17,8 @@ export function names(t: Text, table: Table) {
 }
 
 export function scoreSheet(t: Text, car: Car) {
-  const keys = ["victory", "trumps", "set", "blitz", "careful", "shutout", "extension"] as const;
   return `<dl class="breakdown"><dt>${t("distance")}</dt><dd>${t("km", { n: car.km })}</dd>
-    ${keys
+    ${bonuses
       .filter((key) => car.bonus[key] > 0)
       .map((key) => `<dt>${t(key)}</dt><dd>+${car.bonus[key]}</dd>`)
       .join("")}
