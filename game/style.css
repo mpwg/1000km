@@ -606,6 +606,24 @@ footer a:hover {
   width: 100%;
   height: auto;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .moving .vehicle {
+    animation: advance 380ms ease-out;
+  }
+  .moving .trail {
+    animation: extend 380ms ease-out;
+  }
+  @keyframes advance {
+    from {
+      left: var(--start);
+    }
+  }
+  @keyframes extend {
+    from {
+      width: var(--start);
+    }
+  }
+}
 .turn {
   text-align: center;
   margin: 26px auto 24px;

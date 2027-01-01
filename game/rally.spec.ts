@@ -297,3 +297,59 @@ test("leaving a rally asks for confirmation, then resets to the clean game URL",
   await page.reload();
   await expect(start(page)).toBeVisible();
 });
+
+test("touch play advances the car, respects reduced motion and saves a muted three-driver game", async ({
+  browser,
+  browserName,
+}, info) => {
+  test.setTimeout(65000);
+  const phone = await browser.newPage({
+    locale: "de-CH",
+    isMobile: true,
+    hasTouch: true,
+    viewport: browserName === "webkit" ? { width: 390, height: 844 } : { width: 360, height: 800 },
+  });
+  try {
+    await phone.goto("/1000km/");
+    await button(phone, "3").tap();
+    await button(phone, "Einstellungen").tap();
+    await phone.getByLabel("Lautstärke").fill("0");
+    await button(phone, "Schließen").tap();
+    await button(phone, "Rallye starten").tap();
+    await expect(phone.locator("[data-side]")).toHaveCount(3);
+    await phone.locator("[data-route=fast]").tap();
+    await expect(phone.locator("[data-side='0'] .vehicle")).not.toHaveCSS("left", "0px");
+    await expect(phone.locator("[data-side='0'] .vehicle")).toHaveCSS("animation-name", "advance", {
+      timeout: 500,
+    });
+    await phone.emulateMedia({ reducedMotion: "reduce" });
+    await expect(phone.locator("[data-side='0'] .vehicle")).toHaveCSS("animation-name", "none");
+    await phone.route("https://games.gehri.xyz/", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<!doctype html><title>All games</title>" }),
+    );
+    await phone.getByRole("link", { name: "Alle Spiele" }).tap();
+    await phone.waitForURL("https://games.gehri.xyz/");
+    await phone.goBack();
+    await expect(phone.locator("[data-side]")).toHaveCount(3);
+    await button(phone, "Einstellungen").tap();
+    await expect(phone.getByLabel("Lautstärke")).toHaveValue("0");
+    await button(phone, "Schließen").tap();
+    for (let i = 0; i < 30; i++) {
+      await phone.locator('[data-actor="0"],[data-results]').first().waitFor();
+      if (await phone.locator("[data-results]").count()) break;
+      const before = await phone.locator("[data-revision]").getAttribute("data-revision");
+      const best = phone.locator('[data-card="boost"]:enabled, [data-card="station"]:enabled');
+      if (await best.count()) await best.first().tap();
+      const action = phone.locator("[data-route]:not([data-route=yield])").first();
+      if (await action.count()) await action.tap();
+      else await phone.locator("[data-route=yield]").tap();
+      await expect(phone.locator("[data-revision]")).not.toHaveAttribute("data-revision", before!);
+    }
+    await expect(phone.locator("[data-score]")).toHaveCount(3);
+    await phone.screenshot({ path: info.outputPath("touch-finish.png"), fullPage: true });
+    await button(phone, "Revanche").tap();
+    await expect(phone.locator("[data-side]")).toHaveCount(3);
+  } finally {
+    await phone.close();
+  }
+});

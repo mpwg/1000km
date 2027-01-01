@@ -167,11 +167,20 @@ function render() {
   else if (absent >= 0) main.innerHTML = pause(t, table, absent);
   else {
     const key = game.id + game.board.revision;
+    const justMoved = last === game.id + (game.board.revision - 1);
     if (last !== key) {
       selected = game.options.find((o) => o.route === "install" || o.route === "swap")?.slot ?? 0;
       last = key;
     }
     main.innerHTML = race(t, table, selected, room.pending || warning === "conflict");
+    const move = game.board.events[0];
+    if (justMoved && move?.delta > 0) {
+      const side = move.actor % game.board.sides.length;
+      const track = main.querySelector<HTMLElement>(`[data-side="${side}"] .track`);
+      const start = game.board.sides[side].km - move.delta;
+      track?.style.setProperty("--start", `${start / 10}%`);
+      track?.classList.add("moving");
+    }
   }
   showDialog();
   if (focus && dialog.open === !!dialog.querySelector(`[data-do="${focus}"]`)) focusControl(focus);
