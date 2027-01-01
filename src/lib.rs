@@ -1,130 +1,63 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use serde::{Deserialize, Serialize};
-
+mod cards;
+mod scoring;
 #[cfg(test)]
 mod tests;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
-const GOAL: u16 = 1000;
-const GATES: [u16; 3] = [250, 500, 750];
+use cards::{Card, Deck};
+use serde::{Deserialize, Serialize};
+
 type Seat = usize;
 type Side = usize;
 
-#[derive(Clone, Copy, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Default, Serialize)]
 #[serde(rename_all = "lowercase")]
-enum Card {
-    Boost,
-    Eco,
-    Spare,
-    Empty,
-    Station,
-}
-
-impl Card {
-    fn km(self) -> u16 {
-        match self {
-            Self::Boost => 150,
-            Self::Eco => 100,
-            Self::Station => 50,
-            Self::Empty | Self::Spare => 75,
-        }
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
-#[serde(rename_all = "lowercase")]
-enum Battery {
+enum Status {
+    #[default]
+    Start,
     Ready,
-    Detour,
+    Repaired,
+    Stop,
+    Flat,
+    Motor,
     Empty,
-    Station,
+    Limit,
 }
 
-struct Deck {
-    seed: u32,
-    pile: Vec<Card>,
-    discards: Vec<Card>,
-}
-
-impl Deck {
-    fn new(seed: u32) -> Self {
-        Self {
-            seed: seed.max(1),
-            pile: vec![],
-            discards: [
-                Card::Boost,
-                Card::Eco,
-                Card::Eco,
-                Card::Empty,
-                Card::Spare,
-                Card::Boost,
-                Card::Empty,
-                Card::Eco,
-                Card::Spare,
-                Card::Boost,
-                Card::Empty,
-                Card::Eco,
-                Card::Spare,
-                Card::Boost,
-                Card::Eco,
-                Card::Station,
-            ]
-            .repeat(4),
-        }
-    }
-
-    fn draw(&mut self) -> Card {
-        if self.pile.is_empty() {
-            std::mem::swap(&mut self.pile, &mut self.discards);
-            for i in (1..self.pile.len()).rev() {
-                self.seed ^= self.seed << 13;
-                self.seed ^= self.seed >> 17;
-                self.seed ^= self.seed << 5;
-                self.pile.swap(i, self.seed as usize % (i + 1));
-            }
-        }
-        // A maximum of 20 of the 64 cards can be in hands.
-        self.pile.pop().expect("nonempty deck")
-    }
-}
-
-#[derive(Clone, Copy)]
-enum Phase {
-    Drive(Seat),
-    React { attacker: Seat, responder: Seat },
-    Finished,
-}
-
-impl Phase {
-    fn actor(self) -> Option<Seat> {
-        match self {
-            Self::Drive(seat) => Some(seat),
-            Self::React { responder, .. } => Some(responder),
-            Self::Finished => None,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Serialize, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Route {
-    Fast,
-    Safe,
-    Drain,
+    Drive,
+    Attack,
+    Aid,
+    Trump,
+    Discard,
+    Blitz,
     Yield,
-    Swap,
-    Install,
-    Charge,
+    Extend,
+    Finish,
 }
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Debug, Serialize)]
 struct Choice {
     route: Route,
     slot: Option<usize>,
     target: Option<Side>,
-    delta: i16,
+    delta: u16,
+}
+
+impl Choice {
+    fn new(route: Route, slot: Option<usize>) -> Self {
+        Self {
+            route,
+            slot,
+            target: None,
+            delta: 0,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -133,31 +66,51 @@ struct Event {
     card: Option<Card>,
     route: Route,
     target: Option<Side>,
-    delta: i16,
-    gate: Option<u16>,
+    delta: u16,
 }
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Default, Serialize)]
+struct Bonus {
+    victory: u16,
+    trumps: u16,
+    set: u16,
+    blitz: u16,
+    careful: u16,
+    shutout: u16,
+    extension: u16,
+}
+
+#[derive(Clone, Default, Serialize)]
 struct Car {
     km: u16,
-    battery: Battery,
+    status: Status,
+    distances: Vec<Card>,
+    trumps: Vec<Card>,
+    blitz: Vec<Card>,
+    bonus: Bonus,
     score: u16,
     rank: usize,
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Board {
     actor: Option<Seat>,
     reaction: Option<Seat>,
     revision: usize,
     sides: Vec<Car>,
-    gates: [Option<Side>; 3],
     events: Vec<Event>,
+    goal: u16,
+    remaining: usize,
+    discard: Option<Card>,
+    extending: bool,
+    extended_by: Option<Side>,
+    winner: Option<Side>,
 }
 
 #[derive(Serialize)]
 struct Private {
-    hand: [Card; 5],
+    hand: Vec<Card>,
     options: Vec<Choice>,
 }
 
@@ -168,38 +121,86 @@ pub struct Frame {
     bot: Option<usize>,
 }
 
+#[derive(Clone, Copy)]
+enum Phase {
+    Drive(Seat),
+    React {
+        attacker: Seat,
+        responder: Seat,
+        hazard: Card,
+    },
+    Extend(Seat),
+    Finished(Option<Side>),
+}
+
+impl Phase {
+    fn actor(self) -> Option<Seat> {
+        match self {
+            Self::Drive(seat) | Self::Extend(seat) => Some(seat),
+            Self::React { responder, .. } => Some(responder),
+            Self::Finished(_) => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Course {
+    Solo,
+    Optional,
+    Teams,
+    Extended(Side),
+}
+
+impl Course {
+    fn goal(self) -> u16 {
+        match self {
+            Self::Teams | Self::Extended(_) => 1000,
+            Self::Solo | Self::Optional => 700,
+        }
+    }
+}
+
 struct Rally {
     phase: Phase,
+    course: Course,
     sides: Vec<Car>,
-    hands: Vec<[Card; 5]>,
+    hands: Vec<Vec<Card>>,
     deck: Deck,
-    gates: [Option<Side>; 3],
     events: Vec<Event>,
 }
 
 impl Rally {
-    fn new(count: usize, teams: bool, seed: u32, start: Seat) -> Option<Self> {
-        if !(2..=4).contains(&count) || (teams && count != 4) || start >= count {
+    fn new(count: usize, teams: bool, seed: u32, start: Seat, extension: bool) -> Option<Self> {
+        if !(2..=4).contains(&count) || start >= count {
             return None;
         }
-        let mut deck = Deck::new(seed);
-        let hands = (0..count)
-            .map(|_| std::array::from_fn(|_| deck.draw()))
-            .collect();
-        let car = Car {
-            km: 0,
-            battery: Battery::Ready,
-            score: 0,
-            rank: 1,
+        let course = match (teams, extension) {
+            (true, false) if count == 4 => Course::Teams,
+            (true, _) => return None,
+            (false, true) => Course::Optional,
+            (false, false) => Course::Solo,
         };
-        Some(Self {
+        let mut r = Self {
             phase: Phase::Drive(start),
-            sides: vec![car; if teams { 2 } else { count }],
-            hands,
-            deck,
-            gates: [None; 3],
+            course,
+            sides: vec![Car::default(); if teams { 2 } else { count }],
+            hands: vec![Vec::new(); count],
+            deck: Deck::new(seed),
             events: vec![],
-        })
+        };
+        for _ in 0..6 {
+            for i in 0..count {
+                r.draw((start + i) % count);
+            }
+        }
+        r.draw(start);
+        Some(r)
+    }
+
+    fn draw(&mut self, seat: Seat) {
+        if let Some(card) = self.deck.pile.pop() {
+            self.hands[seat].push(card);
+        }
     }
 
     fn options(&self, actor: Seat) -> Vec<Choice> {
@@ -207,167 +208,172 @@ impl Rally {
             return vec![];
         }
         let side = actor % self.sides.len();
-        let car = self.sides[side];
-        let mut choices = Vec::new();
-        let reacting = matches!(self.phase, Phase::React { .. });
-        if reacting {
-            choices.push(Choice {
-                route: Route::Yield,
-                slot: None,
-                target: None,
-                delta: 0,
-            });
+        let car = &self.sides[side];
+        let mut choices = vec![];
+        if matches!(self.phase, Phase::Extend(_)) {
+            return vec![
+                Choice::new(Route::Finish, None),
+                Choice::new(Route::Extend, None),
+            ];
+        }
+        if let Phase::React { hazard, .. } = self.phase {
+            choices.push(Choice::new(Route::Yield, None));
+            let trump = hazard.hazard().and_then(Status::trump);
+            for (i, &card) in self.hands[actor].iter().enumerate() {
+                if Some(card) == trump {
+                    choices.push(Choice::new(Route::Blitz, Some(i)));
+                }
+            }
+            return choices;
         }
         for (i, &card) in self.hands[actor].iter().enumerate() {
-            let km = card.km();
-            let fast = Choice {
-                route: Route::Fast,
-                slot: Some(i),
-                target: None,
-                delta: km.min(GOAL - car.km) as i16,
-            };
-            if reacting {
-                let route = match card {
-                    Card::Spare => Route::Swap,
-                    Card::Station => Route::Install,
-                    _ => continue,
-                };
-                choices.push(Choice {
-                    route,
-                    delta: 0,
-                    ..fast
-                });
-                continue;
-            }
-            if car.battery == Battery::Empty {
-                choices.push(match card {
-                    Card::Spare => Choice {
-                        route: Route::Swap,
-                        ..fast
-                    },
-                    Card::Station => Choice {
-                        route: Route::Install,
-                        ..fast
-                    },
-                    _ => Choice {
-                        route: Route::Charge,
-                        delta: 0,
-                        ..fast
-                    },
-                });
-                continue;
-            }
-            choices.push(fast);
-            if car.battery != Battery::Station && card != Card::Station {
-                choices.push(Choice {
-                    route: Route::Safe,
-                    delta: (km - 25).min(GOAL - car.km) as i16,
-                    ..fast
-                });
-            }
-            if card == Card::Empty && car.km + km < GOAL {
+            if let Some(km) = card.distance() {
+                if car.can_drive(card, km) {
+                    choices.push(Choice {
+                        delta: km,
+                        ..Choice::new(Route::Drive, Some(i))
+                    });
+                }
+            } else if card.is_trump() {
+                choices.push(Choice::new(Route::Trump, Some(i)));
+            } else if let Some(hazard) = card.hazard() {
                 for (id, other) in self.sides.iter().enumerate() {
-                    if id != side && other.battery == Battery::Ready && other.km > 0 {
+                    if id != side
+                        && other.status == Status::Ready
+                        && !hazard
+                            .trump()
+                            .is_some_and(|trump| other.trumps.contains(&trump))
+                    {
                         choices.push(Choice {
-                            route: Route::Drain,
                             target: Some(id),
-                            ..fast
+                            ..Choice::new(Route::Attack, Some(i))
                         });
                     }
                 }
+            } else if car.aid(card).is_some() {
+                choices.push(Choice::new(Route::Aid, Some(i)));
             }
         }
+        if choices.is_empty() {
+            choices.extend(
+                (0..self.hands[actor].len()).map(|slot| Choice::new(Route::Discard, Some(slot))),
+            );
+        }
         choices
+    }
+
+    fn start_turn(&mut self, first: Seat) {
+        for offset in 0..self.hands.len() {
+            let seat = (first + offset) % self.hands.len();
+            self.draw(seat);
+            if !self.hands[seat].is_empty() {
+                self.phase = Phase::Drive(seat);
+                return;
+            }
+        }
+        self.phase = Phase::Finished(None);
     }
 
     fn apply(&mut self, actor: Seat, index: usize) -> bool {
         let Some(&choice) = self.options(actor).get(index) else {
             return false;
         };
-        let side = actor % self.sides.len();
-        let card = choice.slot.map(|i| {
-            let card = self.hands[actor][i];
-            self.deck.discards.push(card);
-            self.hands[actor][i] = self.deck.draw();
-            card
-        });
-        let car = &mut self.sides[side];
-        car.km = car.km.saturating_add_signed(choice.delta);
-        car.battery = match choice.route {
-            Route::Yield => Battery::Empty,
-            Route::Safe => Battery::Detour,
-            _ if car.battery == Battery::Station || card == Some(Card::Station) => Battery::Station,
-            _ => Battery::Ready,
-        };
-        let mut gate = None;
-        for (owner, km) in self.gates.iter_mut().zip(GATES) {
-            if owner.is_none() && car.km >= km {
-                *owner = Some(side);
-                gate = Some(km);
-            }
-        }
+        let card = choice.slot.map(|i| self.hands[actor].remove(i));
         self.events.push(Event {
             actor,
             card,
             route: choice.route,
             target: choice.target,
             delta: choice.delta,
-            gate,
         });
-        self.phase = if car.km == GOAL {
-            Phase::Finished
-        } else if let Some(target) = choice.target {
-            let offset = (self.sides.len() + target - side) % self.sides.len();
-            let responder = (actor + offset) % self.hands.len();
-            Phase::React {
-                attacker: actor,
-                responder,
+        let side = actor % self.sides.len();
+        if let Phase::React {
+            attacker, hazard, ..
+        } = self.phase
+        {
+            if let Some(trump) = card {
+                let car = &mut self.sides[side];
+                car.add_trump(trump);
+                car.blitz.push(trump);
+                self.deck.discard = Some(hazard);
+                self.draw(actor);
+                self.start_turn(actor);
+            } else {
+                self.sides[side].status = hazard.hazard().unwrap();
+                self.start_turn(attacker + 1);
             }
-        } else {
-            let previous = match self.phase {
-                Phase::React { attacker, .. } => attacker,
-                _ => actor,
-            };
-            Phase::Drive((previous + 1) % self.hands.len())
-        };
+            return true;
+        }
+        let car = &mut self.sides[side];
+        match choice.route {
+            Route::Attack => {
+                let target = choice.target.unwrap();
+                let offset = (self.sides.len() + target - side) % self.sides.len();
+                self.phase = Phase::React {
+                    attacker: actor,
+                    responder: (actor + offset) % self.hands.len(),
+                    hazard: card.unwrap(),
+                };
+                return true;
+            }
+            Route::Discard => self.deck.discard = card,
+            Route::Drive => {
+                car.distances.push(card.unwrap());
+                car.km += choice.delta;
+                if car.km >= self.course.goal() {
+                    self.phase = if matches!(self.course, Course::Optional) {
+                        Phase::Extend(actor)
+                    } else {
+                        Phase::Finished(Some(side))
+                    };
+                    return true;
+                }
+            }
+            Route::Aid => car.status = car.aid(card.unwrap()).unwrap(),
+            Route::Trump => car.add_trump(card.unwrap()),
+            Route::Finish => {
+                self.phase = Phase::Finished(Some(side));
+                return true;
+            }
+            Route::Extend => self.course = Course::Extended(side),
+            Route::Yield | Route::Blitz => unreachable!(),
+        }
+        self.start_turn(actor + 1);
         true
     }
 
     fn frame(&self) -> Frame {
-        let mut sides = self.sides.clone();
-        for (id, car) in sides.iter_mut().enumerate() {
-            car.score = car.km
-                + 25 * self
-                    .gates
-                    .iter()
-                    .filter(|&&owner| owner == Some(id))
-                    .count() as u16;
-        }
-        for i in 0..sides.len() {
-            let car = sides[i];
-            sides[i].rank = 1 + sides
-                .iter()
-                .filter(|c| (c.score, c.km) > (car.score, car.km))
-                .count();
-        }
         let board = Board {
             actor: self.phase.actor(),
+            revision: self.events.len(),
+            sides: self.standings(),
             reaction: if let Phase::React { attacker, .. } = self.phase {
                 Some(attacker)
             } else {
                 None
             },
-            revision: self.events.len(),
-            sides,
-            gates: self.gates,
             events: self.events.iter().rev().take(6).copied().collect(),
+            goal: self.course.goal(),
+            remaining: self.deck.pile.len(),
+            discard: self.deck.discard,
+            extending: matches!(self.phase, Phase::Extend(_)),
+            extended_by: if let Course::Extended(side) = self.course {
+                Some(side)
+            } else {
+                None
+            },
+            winner: if let Phase::Finished(winner) = self.phase {
+                winner
+            } else {
+                None
+            },
         };
         let seats: Vec<_> = self
             .hands
             .iter()
             .enumerate()
-            .map(|(i, &hand)| Private {
-                hand,
+            .map(|(i, hand)| Private {
+                hand: hand.clone(),
                 options: self.options(i),
             })
             .collect();
@@ -378,48 +384,38 @@ impl Rally {
     }
 }
 
-// Bots have no access to the deck, RNG or other hands.
+// A bot only sees its own hand and public standings, just like a human seat.
 fn decide(board: &Board, me: &Private, actor: Seat) -> Option<usize> {
-    let car = board.sides[actor % board.sides.len()];
+    let car = &board.sides[actor % board.sides.len()];
     me.options
         .iter()
         .enumerate()
-        .max_by_key(|(_, o)| {
-            let mut value = i32::from(o.delta);
-            if car.km.saturating_add_signed(o.delta) == GOAL {
-                return 1000;
+        .max_by_key(|(_, choice)| {
+            let card = choice.slot.map(|i| me.hand[i]);
+            match choice.route {
+                Route::Blitz | Route::Finish => 1000,
+                Route::Yield | Route::Extend => 0,
+                Route::Drive if car.km + choice.delta >= board.goal => {
+                    let keep_bonus = choice.delta < 200 && !car.distances.contains(&Card::Km200);
+                    1000 + choice.delta + if keep_bonus { 300 } else { 0 }
+                }
+                Route::Drive => choice.delta + 100,
+                Route::Trump if card == Some(Card::Priority) || card == car.status.trump() => 500,
+                Route::Trump => 225,
+                Route::Aid => 320,
+                Route::Attack => {
+                    let other = &board.sides[choice.target.unwrap()];
+                    let threat = other.km + 200 >= board.goal;
+                    let base = if threat { 350 } else { 120 };
+                    base + other.km / 8 + if card == Some(Card::Limit) { 0 } else { 25 }
+                }
+                Route::Discard => match card.unwrap() {
+                    Card::Go => 0,
+                    card if card.distance().is_some() => 225 - card.distance().unwrap(),
+                    card if me.hand.iter().filter(|&&c| c == card).count() > 1 => 400,
+                    _ => 210,
+                },
             }
-            if board.reaction.is_some() {
-                value += match o.route {
-                    Route::Install => 100,
-                    Route::Swap => 80,
-                    _ => 0,
-                };
-            } else {
-                if let Some(i) = o.slot {
-                    if me.hand[i] == Card::Station
-                        && car.battery != Battery::Station
-                        && car.km < 700
-                    {
-                        value += 70;
-                    }
-                    if o.route == Route::Charge {
-                        value -= i32::from(me.hand[i].km()) / 10;
-                    }
-                }
-                if let Some(id) = o.target {
-                    value += if board.sides[id].rank == 1 { 56 } else { 18 };
-                }
-                if o.route == Route::Safe && car.rank == 1 && board.sides.len() >= 3 {
-                    value += 26;
-                }
-                if GATES.iter().zip(board.gates).any(|(&km, owner)| {
-                    owner.is_none() && car.km.saturating_add_signed(o.delta) >= km
-                }) {
-                    value += 25;
-                }
-            }
-            value
         })
         .map(|(i, _)| i)
 }
@@ -430,13 +426,21 @@ struct Record {
     teams: bool,
     seed: u32,
     start: Seat,
+    #[serde(default)]
+    extension: bool,
     moves: Vec<(Seat, usize)>,
 }
 
 /// Rebuild from confirmed inputs. Never deserialize a caller-supplied board.
 pub fn replay(json: &[u8]) -> Option<Frame> {
     let record: Record = serde_json::from_slice(json).ok()?;
-    let mut rally = Rally::new(record.count, record.teams, record.seed, record.start)?;
+    let mut rally = Rally::new(
+        record.count,
+        record.teams,
+        record.seed,
+        record.start,
+        record.extension,
+    )?;
     for (actor, choice) in record.moves {
         if !rally.apply(actor, choice) {
             return None;
