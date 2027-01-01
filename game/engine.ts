@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import type { Match } from "./match.ts";
+
 export const cards = [
   "km25",
   "km50",
@@ -120,8 +122,21 @@ export type Rules = {
     number
   >;
 };
+type Identity = { id: string; seed: number };
+type Request =
+  | {
+      type: "begin";
+      identity: Identity;
+      bots: boolean[];
+      teams: boolean;
+      start: number;
+      extension: boolean;
+    }
+  | { type: "restore"; save: unknown }
+  | { type: "advance"; save: unknown; seat: number; action: unknown; identity: Identity };
 export type Engine = {
   (record: Replay): Frame | null;
+  match(request: Request): Match | null;
   rules: Rules;
 };
 
@@ -129,6 +144,7 @@ interface Exports extends WebAssembly.Exports {
   memory: WebAssembly.Memory;
   rally_input(size: number): number;
   rally_evaluate(): number;
+  rally_match(): number;
   rally_rules(): number;
   rally_output(): number;
 }
@@ -142,13 +158,16 @@ export async function engine(wasm: ArrayBuffer): Promise<Engine> {
     const output = new Uint8Array(api.memory.buffer, api.rally_output(), length);
     return JSON.parse(decoder.decode(output));
   }
-  function evaluate(record: Replay): Frame | null {
-    const input = encoder.encode(JSON.stringify(record));
+  function invoke<T>(value: Replay | Request, evaluate: () => number): T | null {
+    const input = encoder.encode(JSON.stringify(value));
     if (input.length > 65_536) return null;
     const start = api.rally_input(input.length);
     new Uint8Array(api.memory.buffer, start, input.length).set(input);
-    const length = api.rally_evaluate();
-    return length ? read<Frame | null>(length) : null;
+    const length = evaluate();
+    return length ? read<T | null>(length) : null;
   }
-  return Object.assign(evaluate, { rules: read<Rules>(api.rally_rules()) });
+  return Object.assign((record: Replay) => invoke<Frame>(record, api.rally_evaluate), {
+    match: (request: Request) => invoke<Match>(request, api.rally_match),
+    rules: read<Rules>(api.rally_rules()),
+  });
 }

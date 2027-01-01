@@ -66,6 +66,7 @@ test("guests keep all kilometres from the last card, even beyond the finish line
 test("a stale or spoofed action cannot advance a seat even when a reaction gives it another turn", () => {
   const m = begin(run, [false, false, true, true], true);
   expect(advance(run, m, 1, action(m))).toBeNull();
+  expect(advance(run, m, 0, { ...action(m), seat: 1 })).toBeNull();
   expect(advance(run, m, 0, action(m, 100))).toBeNull();
   expect(advance(run, m, 0, action(m, "rematch"))).toBeNull();
   const next = advance(run, m, 0, action(m))!;

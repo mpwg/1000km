@@ -25,6 +25,10 @@ export type Save = {
 export type Match = { save: Save; frame: Frame };
 export type Snapshot = Hand & { id: string; board: Board; votes: number[] };
 
+function identity() {
+  return { id: newId(), seed: crypto.getRandomValues(new Uint32Array(1))[0] };
+}
+
 export function begin(
   run: Engine,
   bots: boolean[],
@@ -32,82 +36,17 @@ export function begin(
   start = 0,
   extension = false,
 ): Match {
-  const record: Replay = {
-    seed: crypto.getRandomValues(new Uint32Array(1))[0],
-    count: bots.length,
-    start,
-    teams,
-    extension,
-    moves: [],
-  };
-  const match = restore(run, {
-    schema: 2,
-    id: newId(),
-    record,
-    bots,
-    votes: [],
-  });
+  const match = run.match({ type: "begin", identity: identity(), bots, teams, start, extension });
   if (!match) throw new Error("Invalid rally setup");
   return match;
 }
 
-export function restore(run: Engine, value: unknown): Match | null {
-  const save = value as Save | null;
-  if (
-    !save ||
-    save.schema !== 2 ||
-    !isId(save.id) ||
-    !Array.isArray(save.bots) ||
-    save.bots[0] !== false ||
-    !save.bots.every((b) => typeof b === "boolean") ||
-    save.bots.length !== save.record?.count ||
-    typeof save.record.extension !== "boolean" ||
-    !Array.isArray(save.votes) ||
-    new Set(save.votes).size !== save.votes.length ||
-    !save.votes.every((i) => Number.isInteger(i) && save.bots[i] === false) ||
-    save.votes.length >= save.bots.filter((b) => !b).length
-  )
-    return null;
-  const frame = run(save.record);
-  if (!frame || (frame.board.actor !== null && save.votes.length)) return null;
-  return { save, frame };
+export function restore(run: Engine, save: unknown): Match | null {
+  return run.match({ type: "restore", save });
 }
 
-export function advance(run: Engine, match: Match, seat: number, input: unknown): Match | null {
-  const {
-    save,
-    frame: { board },
-  } = match;
-  const action = input as {
-    id?: string;
-    revision?: number;
-    choice?: unknown;
-  } | null;
-  if (!action || action.id !== save.id || action.revision !== board.revision) return null;
-  const choice = action.choice;
-  if (choice === "rematch") {
-    if (board.actor !== null || save.bots[seat] !== false || save.votes.includes(seat)) return null;
-    const votes = [...save.votes, seat];
-    if (save.bots.every((bot, i) => bot || votes.includes(i))) {
-      return begin(
-        run,
-        save.bots,
-        save.record.teams,
-        (save.record.start + 1) % save.bots.length,
-        save.record.extension,
-      );
-    }
-    return { save: { ...save, votes }, frame: match.frame };
-  }
-  if (
-    board.actor !== seat ||
-    typeof choice !== "number" ||
-    !Number.isInteger(choice) ||
-    !match.frame.seats[seat].options[choice]
-  )
-    return null;
-  const moves: [number, number][] = [...save.record.moves, [seat, choice]];
-  return restore(run, { ...save, record: { ...save.record, moves } });
+export function advance(run: Engine, match: Match, seat: number, action: unknown): Match | null {
+  return run.match({ type: "advance", save: match.save, seat, action, identity: identity() });
 }
 
 // This is the entire game payload sent to one guest. The seed and move log

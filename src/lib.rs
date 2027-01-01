@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 mod cards;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod matches;
 mod scoring;
 #[cfg(test)]
 mod tests;
