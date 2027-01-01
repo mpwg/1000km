@@ -229,6 +229,14 @@ test("the entire four-driver board and next move fit a laptop without scrolling"
   await expect(page.locator("[data-route]")).toBeInViewport({ ratio: 1, timeout: 800 });
   await expect(page.locator(".score").first()).toBeVisible({ timeout: 800 });
   await fits(page);
+  for (const width of [667, 812]) {
+    await page.setViewportSize({ width, height: 375 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(page.locator("[data-side]").last()).toBeInViewport({ ratio: 1, timeout: 800 });
+    await expect(page.locator("[data-route]")).toBeInViewport({ ratio: 1, timeout: 800 });
+    await fits(page);
+  }
+  await page.screenshot({ path: info.outputPath("landscape.png"), fullPage: true });
 });
 
 test("resuming a team counter preserves the decision and ignores a repeated tap", async ({
@@ -440,6 +448,8 @@ test("the bilingual guide shows the entire EV deck and the agreed scoring schedu
     await expect(modal.locator("[data-guide]")).toHaveCount(19);
     await expect(modal.getByRole("row").filter({ hasText: bonus })).toContainText("200");
     await expect(modal).not.toContainText(/detour|Umweg|Benzin|Tankstelle/i);
+    await modal.locator("[data-guide=station]").scrollIntoViewIfNeeded();
+    await expect(modal.locator("[data-do=close]")).toBeInViewport({ ratio: 1, timeout: 800 });
     await page.keyboard.press("Escape");
     if (rules === "How to play") {
       await button(page, "Settings").click();

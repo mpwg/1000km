@@ -1569,3 +1569,154 @@ article p {
     padding-block: 7px;
   }
 }
+
+dialog:has(article) .modal-head {
+  position: sticky;
+  top: -1px;
+  z-index: 1;
+  background: var(--cream);
+  box-shadow: 0 -26px var(--cream);
+  border-bottom: 1px solid var(--line);
+}
+
+@media (orientation: landscape) and (min-width: 640px) and (max-height: 500px) {
+  body:has(.race) header {
+    padding-block: 3px;
+  }
+  main:has(.race) {
+    width: 96%;
+    padding: 6px env(safe-area-inset-right) 6px env(safe-area-inset-left);
+  }
+  .race {
+    display: grid;
+    grid-template-columns: minmax(260px, 1fr) minmax(280px, 1.08fr);
+    gap: 6px 16px;
+    align-items: center;
+  }
+  .race .board {
+    grid-row: 1/5;
+    padding: 0 10px 6px;
+    border-radius: 16px;
+  }
+  .race-title b,
+  .race-title .text-btn {
+    font-size: 12px;
+    gap: 4px;
+    padding: 0;
+  }
+  .race-title .icon {
+    width: 14px;
+  }
+  .race-title {
+    gap: 4px;
+  }
+  .lane {
+    grid-template-columns: 74px 1fr 74px;
+    min-height: 53px;
+    position: relative;
+    gap: 4px;
+    padding: 3px 0;
+  }
+  .driver .helmet {
+    display: none;
+  }
+  .driver strong,
+  .distance strong {
+    font-size: 14px;
+  }
+  .distance {
+    align-self: start;
+  }
+  .distance small,
+  .driver small,
+  .lane .score {
+    font-size: 10px;
+    white-space: nowrap;
+  }
+  .lane .score {
+    position: absolute;
+    bottom: 2px;
+    right: 0;
+  }
+  .track {
+    height: 7px;
+    margin: 0 14px;
+  }
+  .vehicle {
+    width: 39px;
+  }
+  .protection {
+    right: 0;
+    bottom: 10px;
+  }
+  .protection span svg {
+    width: 18px;
+    height: 13px;
+    border: 0;
+  }
+  .race .turn {
+    margin: 0 auto;
+  }
+  .turn h1 {
+    font-size: 21px;
+  }
+  .turn p {
+    font-size: 13px;
+    min-height: 0;
+    margin-top: 3px;
+  }
+  .race .hand {
+    --gap: 7px;
+    --columns: 4;
+    width: 100%;
+    max-width: 342px;
+    flex-wrap: wrap;
+    row-gap: 10px;
+    padding: 3px 0;
+  }
+  .hand .card[aria-pressed="true"] {
+    transform: translateY(-3px);
+    outline-width: 3px;
+    outline-offset: 0;
+  }
+  .hand .card:not(.road) .value,
+  .hand .road .caption {
+    display: none;
+  }
+  .hand .card.road .value {
+    padding: 3px 0;
+    font-size: 20px;
+    flex-grow: 1;
+  }
+  .hand .card .caption {
+    min-height: 2.7em;
+    font-size: 10px;
+    padding-block: 2px;
+  }
+  .hand .card svg {
+    height: 36px;
+  }
+  .hand .card {
+    border: 2px solid white;
+    border-radius: 8px;
+  }
+  .race .actions {
+    margin: 0;
+    gap: 6px;
+    min-height: 44px;
+  }
+  .race .actions button {
+    font-size: 14px;
+    gap: 4px;
+    padding: 6px 8px;
+    flex: auto;
+  }
+  .race .actions .icon {
+    width: 14px;
+  }
+  .race .last {
+    font-size: 11px;
+    margin: 0;
+    gap: 8px;
+  }
+}
