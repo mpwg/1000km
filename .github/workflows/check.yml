@@ -15,7 +15,8 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    # Run the real Chromium ↔ WebKit LAN tests with native mDNS available.
+    runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,8 +30,8 @@ jobs:
       - run: bun run typecheck
       - run: bun run lint
       - run: bunx prettier --check 'game/*.{ts,css,html}'
-      - run: bunx playwright install --with-deps chromium webkit
-      - run: bun run test
+      - run: bunx playwright install chromium webkit
+      - run: bun run test --fully-parallel
       - name: Build the tagged game from the tested commit
         if: github.ref_type == 'tag'
         env:
