@@ -10,5 +10,6 @@ export const chromiumOptions =
     : {};
 
 export function launchGuest(host: string) {
-  return host === "chromium" ? webkit.launch() : chromium.launch(chromiumOptions);
+  // Playwright also applies the host project's launch options to guest browsers.
+  return host === "chromium" ? webkit.launch({ args: [] }) : chromium.launch(chromiumOptions);
 }
