@@ -1,0 +1,19 @@
+{
+  "name": "1000km",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.5.0",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "build": "bun build ./connection-test/index.html --outdir ./dist/connection-test --public-path ./ --minify",
+    "preview": "bun ./connection-test/preview.ts",
+    "test": "bun run build && playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/bun": "1.5.0",
+    "typescript": "7.1.2"
+  }
+}

@@ -1,1 +1,7 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 inspiration/
+node_modules/
+dist/
+test-results/
+playwright-report/

@@ -1,0 +1,117 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+:root {
+  color-scheme: light;
+  font: 100%/1.5 system-ui, sans-serif;
+  color: #172330;
+  background: #e8edf1;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 46rem;
+  margin-inline: auto;
+  padding: clamp(0.75rem, 3vw, 2rem) max(0.75rem, env(safe-area-inset-right)) 2rem max(0.75rem, env(safe-area-inset-left));
+}
+
+header, .actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+header {
+  justify-content: space-between;
+}
+
+h1 {
+  font-size: clamp(1.5rem, 5vw, 2rem);
+}
+
+h2 {
+  margin-block: 0 0.5rem;
+  font-size: 1.15rem;
+}
+
+section {
+  margin-block-end: 1rem;
+  padding: 1rem;
+  border: 1px solid #becbd4;
+  border-radius: 0.65rem;
+  background: #fff;
+}
+
+label {
+  display: block;
+  font-weight: 650;
+}
+
+button, select, input, textarea {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 0.65rem;
+  font: inherit;
+  color: inherit;
+  border: 1px solid #718391;
+  border-radius: 0.35rem;
+  background: #fff;
+}
+
+input, textarea {
+  display: block;
+  width: 100%;
+  margin-block: 0.25rem 0.6rem;
+}
+
+textarea {
+  resize: vertical;
+  overflow-wrap: anywhere;
+}
+
+button {
+  cursor: pointer;
+  color: #fff;
+  border-color: #14515c;
+  background: #14515c;
+}
+
+button:disabled {
+  cursor: default;
+  color: #273949;
+  border-color: #a9b5bf;
+  background: #e8edf1;
+}
+
+:focus-visible {
+  outline: 3px solid #9a4c04;
+  outline-offset: 3px;
+}
+
+.actions {
+  margin-block: 0.5rem 0.9rem;
+}
+
+#status {
+  padding: 0.65rem;
+  background: #e6f4f4;
+  border-inline-start: 4px solid #14515c;
+  font-weight: 650;
+}
+
+dt {
+  font-weight: 650;
+}
+
+dd {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+a {
+  color: #14515c;
+}

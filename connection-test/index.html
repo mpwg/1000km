@@ -1,0 +1,65 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>1000km · Connection test</title>
+    <link rel="stylesheet" href="./style.css">
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1 data-text="title">1000km · Connection test</h1>
+        <label><span data-text="language">Language</span>
+          <select id="language">
+            <option value="de" lang="de">Deutsch</option>
+            <option value="en" lang="en">English</option>
+          </select>
+        </label>
+      </header>
+
+      <section aria-labelledby="setup-heading">
+        <h2 id="setup-heading" data-text="setup">Connect two browsers</h2>
+        <p data-text="instructions">Share an invitation with the guest. The guest sends a reply link back. Paste the reply into the original host tab.</p>
+        <div class="actions">
+          <label for="mode" data-text="network">Network</label>
+          <select id="mode">
+            <option value="lan" data-text="lan">Same LAN</option>
+            <option value="internet" data-text="internet">Different internet connections</option>
+          </select>
+          <button type="button" id="invite" data-text="invite">Create invitation</button>
+        </div>
+        <label for="received-link" data-text="receivedLink">Received link</label>
+        <textarea id="received-link" rows="2" maxlength="64000" spellcheck="false" autocapitalize="off"></textarea>
+        <div class="actions">
+          <button type="button" id="accept" data-text="accept">Use link</button>
+          <button type="button" id="reset" data-text="reset">Reset</button>
+        </div>
+        <label for="share-link" data-text="shareLink">Link to share</label>
+        <textarea id="share-link" rows="2" readonly spellcheck="false" autocapitalize="off"></textarea>
+        <div class="actions">
+          <button type="button" id="copy" disabled data-text="copy">Copy link</button>
+          <span id="copy-feedback" aria-live="polite"></span>
+        </div>
+      </section>
+
+      <section aria-labelledby="test-heading">
+        <h2 id="test-heading" data-text="test">Test data transfer</h2>
+        <p id="status" role="status">Ready</p>
+        <dl>
+          <dt data-text="path">ICE path</dt>
+          <dd id="path" data-testid="path">—</dd>
+          <dt data-text="lastMessage">Last received message</dt>
+          <dd id="received" data-testid="received">—</dd>
+        </dl>
+        <label for="message" data-text="message">Test message</label>
+        <input id="message" maxlength="200" value="Ping">
+        <button type="button" id="send" disabled data-text="send">Send test message</button>
+      </section>
+      <footer><a href="https://games.gehri.xyz/" data-text="allGames">All games</a></footer>
+    </main>
+  </body>
+</html>
