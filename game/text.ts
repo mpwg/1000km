@@ -110,6 +110,7 @@ const pairs = {
   react: ["{card}!", "{card}!"],
   drive: ["Fahren", "Drive"],
   attack: ["Gegen {name}", "Target {name}"],
+  againstYou: ["Gegen dich", "Against you"],
   aid: ["Hilfe spielen", "Play remedy"],
   trump: ["Trumpf spielen", "Play trump"],
   discard: ["Abwerfen", "Discard"],
@@ -161,7 +162,7 @@ const pairs = {
   tableau: ["Auslage · {name}", "Tableau · {name}"],
   playHint: ["{card} · {effect}", "{card} · {effect}"],
   switchExtension: ["Verlängerung erlauben", "Allow extension"],
-  extensionAllowed: ["700 km mit Verlängerung", "700 km with extension"],
+  extensionAllowed: ["Mit Verlängerung", "With extension"],
   extensionDecision: ["Sieg oder Verlängerung?", "Finish or extend?"],
   extensionHelp: [
     "Riskiere 400 Punkte für die Chance auf 200 extra.",
@@ -271,7 +272,6 @@ const pairs = {
   winCareful: ["Sieg ohne 200-km-Karte", "Win without a 200 km card"],
   finishLine: ["Zieleinlauf", "Finish line"],
   cardGuide: ["Alle 110 Karten", "All 110 cards"],
-  remedyFor: ["Hilfe bei „{hazard}“", "Clears {hazard}"],
   howTeam: [
     "Im Team fahren 1 und 3 gegen 2 und 4. Ihr teilt Auto und Punkte, behaltet eigene Karten. Bei einer Störung reagiert der nächste Fahrer des betroffenen Teams.",
     "In teams, 1 and 3 face 2 and 4. Partners share a car and score but keep separate hands. The next driver on the affected team responds.",

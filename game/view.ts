@@ -97,7 +97,12 @@ export function tableau(t: Text, table: Table, index: number) {
 
 export function recordText(t: Text, table: Table, event: Move) {
   const { side, driver } = names(t, table);
-  const text = event.target === null ? t(event.route) : t("attack", { name: side(event.target) });
+  const text =
+    event.target === null
+      ? t(event.route)
+      : !table.teams && event.target === table.seat
+        ? t("againstYou")
+        : t("attack", { name: side(event.target) });
   return [driver(event.actor), event.card ? t(event.card) : "", text].filter(Boolean).join(" · ");
 }
 

@@ -5,7 +5,7 @@ import type { Table } from "./table";
 import { translate } from "./text";
 import type { Card, Car, Choice } from "./engine";
 
-import { race } from "./view";
+import { grid, race } from "./view";
 import { engine } from "./engine";
 import { DeckView } from "./cards";
 const run = await engine(
@@ -102,8 +102,26 @@ test("the pending attack and legal trump are named, even when the spare is also 
   );
   expect(html).toContain('data-route="blitz"');
   expect(html).toContain("Leerer Akku!");
+  expect(html).toContain("Gegen dich");
   expect(html).toContain("Schnellladestation");
   expect(html).toContain("Weiter");
   expect(html).toContain("Blitzreaktion");
   expect(html).toMatch(/data-card="spare"[^>]*disabled/);
+});
+
+test("the guest sees one distance next to the enabled extension", () => {
+  const html = grid(
+    (key, args) => translate("de", key, args),
+    {
+      bots: [false, false],
+      teams: false,
+      present: [true, true],
+      game: null,
+      seat: 1,
+      extension: true,
+    },
+    deck,
+  );
+  expect(html.match(/700 km/g)).toHaveLength(1);
+  expect(html).toContain("Verlängerung");
 });
