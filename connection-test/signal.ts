@@ -12,7 +12,8 @@ export type Signal = {
 
 export const signalSegment = "_signal/";
 export const localPreviewPath = "/connection-test/";
-export const hostedPreviewPath = "/1000km/connection-test/";
+export const gamePath = "/1000km/";
+export const hostedPreviewPath = gamePath + "connection-test/";
 export const signalRoute = localPreviewPath + signalSegment;
 export const invitationLifetime = 5 * 60_000;
 
@@ -28,11 +29,13 @@ export function newId(): string {
 export function parseSignal(value: unknown): Signal | null {
   const signal = value as Partial<Signal> | null;
   if (
-    !signal || signal.version !== 1 ||
+    !signal ||
+    signal.version !== 1 ||
     (signal.mode !== "lan" && signal.mode !== "internet") ||
     (signal.type !== "offer" && signal.type !== "answer") ||
     !isId(signal.id) ||
-    typeof signal.sdp !== "string" || !signal.sdp.startsWith("v=0")
+    typeof signal.sdp !== "string" ||
+    !signal.sdp.startsWith("v=0")
   ) {
     return null;
   }

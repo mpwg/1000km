@@ -34,6 +34,14 @@ async function connect(page: Page, url: string, mode: Mode = "lan") {
   }, mode);
 }
 
+test("the hosted game publishes invitations under the game path", async ({ page }) => {
+  // Keep the entire test on this machine, including the production host branch.
+  await page.route("https://games.gehri.xyz/**", (route) => route.abort());
+  const offer = page.waitForRequest((request) => request.method() === "POST");
+  await connect(page, "https://games.gehri.xyz/1000km/");
+  expect((await offer).url()).toBe("https://games.gehri.xyz/1000km/_signal/");
+});
+
 test("one scan opens a private two-way link that keeps working without signaling", async ({
   page,
   browserName,

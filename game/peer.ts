@@ -2,7 +2,7 @@
 
 import { createPeer, gather } from "../connection-test/rtc.ts";
 import {
-  hostedPreviewPath,
+  gamePath,
   invitationLifetime,
   isId,
   newId,
@@ -25,8 +25,7 @@ export type Hooks = {
   close: (reason: Reason) => void;
 };
 
-const endpoint =
-  location.hostname === "games.gehri.xyz" ? hostedPreviewPath + signalSegment : signalRoute;
+const endpoint = location.hostname === "games.gehri.xyz" ? gamePath + signalSegment : signalRoute;
 const label = "1000km";
 
 function invitationId(url: string): string | null {
