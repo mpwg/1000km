@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { chromium, expect, test, webkit, type Locator } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+import { launchGuest } from "../scripts/browser-pair";
 import decodeQR from "qr/decode.js";
 
 async function decodeInvitation(qr: Locator): Promise<string> {
@@ -23,7 +24,7 @@ async function decodeInvitation(qr: Locator): Promise<string> {
 
 for (const mode of ["lan", "internet"] as const) {
   test(`opening the scanned QR URL connects automatically in ${mode} mode`, async ({ page: host, browserName }) => {
-    const guestBrowser = await (browserName === "chromium" ? webkit : chromium).launch();
+    const guestBrowser = await launchGuest(browserName);
     const guest = await guestBrowser.newPage({ locale: "en-US" });
     try {
       await host.goto("/connection-test/");
@@ -61,7 +62,7 @@ test("opening an expired QR URL explains why it cannot connect", async ({ page }
 });
 
 test("Chromium and WebKit exchange test messages over a direct connection", async ({ page: host, browserName }) => {
-  const guestBrowser = await (browserName === "chromium" ? webkit : chromium).launch();
+  const guestBrowser = await launchGuest(browserName);
   const guest = await guestBrowser.newPage({ locale: "en-US" });
 
   try {

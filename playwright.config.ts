@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { defineConfig, devices } from "@playwright/test";
+import { chromiumOptions } from "./scripts/browser-pair";
 
 export default defineConfig({
   testDir: ".",
@@ -12,7 +13,7 @@ export default defineConfig({
     locale: "en-US",
   },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    { name: "chromium", use: { ...devices["Desktop Chrome"], launchOptions: chromiumOptions } },
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
   ],
   webServer: {

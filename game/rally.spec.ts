@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { chromium, expect, test, webkit, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { launchGuest } from "../scripts/browser-pair";
 import type { Replay } from "./engine";
 import decodeQR from "qr/decode.js";
 
@@ -146,7 +147,7 @@ test("four direct seats complete an individual rally and vote for one rematch", 
   browserName,
 }) => {
   test.setTimeout(110_000);
-  const other = await (browserName === "chromium" ? webkit : chromium).launch();
+  const other = await launchGuest(browserName);
   try {
     await host.goto("/1000km/");
     await button(host, "4").click();
@@ -189,7 +190,7 @@ test("a mixed four-seat race pauses after a move and a fresh QR returns the same
   browserName,
 }, info) => {
   test.setTimeout(70000);
-  const other = await (browserName === "chromium" ? webkit : chromium).launch();
+  const other = await launchGuest(browserName);
   try {
     await host.goto("/1000km/");
     await button(host, "4").click();
@@ -244,7 +245,7 @@ test("resuming a team counter preserves the decision and ignores a repeated tap"
   browserName,
 }, info) => {
   test.setTimeout(80000);
-  const other = await (browserName === "chromium" ? webkit : chromium).launch();
+  const other = await launchGuest(browserName);
   try {
     await host.goto("/1000km/");
     await expect(start(host)).toBeVisible();

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { execFileSync } from "node:child_process";
-import { chromium, expect, test, webkit, type Page, type Route } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
+import { launchGuest } from "../scripts/browser-pair";
 import type { Mode } from "../connection-test/signal.ts";
 import type { Hooks } from "./peer.ts";
 
@@ -47,7 +48,7 @@ test("one scan opens a private two-way link that keeps working without signaling
   browserName,
 }) => {
   const mode = browserName === "chromium" ? "lan" : "internet";
-  const guestBrowser = await (browserName === "chromium" ? webkit : chromium).launch();
+  const guestBrowser = await launchGuest(browserName);
   try {
     const guestPage = await guestBrowser.newPage();
     const offer = page.waitForRequest((request) => request.method() === "POST");
@@ -141,7 +142,7 @@ test("the host notices an idle guest leaving without an explicit goodbye", async
   page,
   browserName,
 }) => {
-  const guestBrowser = await (browserName === "chromium" ? webkit : chromium).launch();
+  const guestBrowser = await launchGuest(browserName);
   try {
     const host = await connect(page, "/1000km/");
     await expect.poll(() => host.evaluate((p) => p.events[0])).toContain("#join=");
